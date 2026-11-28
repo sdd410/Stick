@@ -7,7 +7,10 @@
     android:background="@drawable/widget_bg_dark"
     android:gravity="center"
     android:orientation="vertical"
-    android:padding="16dp">
+    android:paddingStart="16dp"
+    android:paddingTop="6dp"
+    android:paddingEnd="16dp"
+    android:paddingBottom="6dp">
 
     <FrameLayout
         android:layout_width="104dp"

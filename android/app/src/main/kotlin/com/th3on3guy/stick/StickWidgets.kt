@@ -13,6 +13,7 @@ import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
 import android.util.SizeF
+import android.view.Gravity
 import android.view.View
 import android.widget.RemoteViews
 import es.antonborri.home_widget.HomeWidgetLaunchIntent
@@ -170,6 +171,32 @@ object StickWidgets {
             if (withLine && line != null) v.addView(R.id.widget_extras, lineBlock(context, line, done))
             if (dots != null) v.addView(R.id.widget_extras, weekBlock(context, habit, done, dots))
             if (bar) v.addView(R.id.widget_extras, barBlock(context, habit, done))
+            // Designs centred at their base size move to the top once they
+            // grow, so the blocks sit right under them and the spare room
+            // collects below (Card and Big keep a flexible gap above the hero).
+            // Set both ways every time: the launcher re-applies onto the
+            // existing view when the size changes.
+            val grown = (withLine && line != null) || dots != null || bar
+            when (design) {
+                Design.COMPACT, Design.WEEK -> v.setInt(
+                    R.id.widget_root,
+                    "setGravity",
+                    if (grown) Gravity.TOP or Gravity.START else Gravity.CENTER_VERTICAL or Gravity.START,
+                )
+                Design.RING -> {
+                    v.setInt(
+                        R.id.widget_root,
+                        "setGravity",
+                        if (grown) Gravity.TOP or Gravity.CENTER_HORIZONTAL else Gravity.CENTER,
+                    )
+                    // Slim at the base so a short 2x2 never clips the ring;
+                    // roomier once grown.
+                    val side = px(context, 16)
+                    val edge = px(context, if (grown) 14 else 6)
+                    v.setViewPadding(R.id.widget_root, side, edge, side, edge)
+                }
+                else -> {}
+            }
             return v
         }
         val base = build(null, false, false)
@@ -210,20 +237,24 @@ object StickWidgets {
     /**
      * Heights (dp) from which a design adds the line ([line]) and then the
      * rest ([full]), and which of the week ([week]) and bar ([bar]) blocks
-     * it may add. Each is the design's own content height plus the blocks
-     * (line ~90dp with up to 3 lines, week ~50dp, bar ~40dp), and never
-     * below the design's default size: one launcher row is up to ~130dp,
-     * two rows ~260dp (252dp on a Pixel-size Android 16 emulator).
+     * it may add. Each stage takes one more launcher row on a Pixel-size
+     * launcher (rows ~126dp: 1 row 126, 2 rows 252, 3 rows 385, 4 rows
+     * 500dp), and each is well above the design's content plus its blocks
+     * (line ~90dp with up to 3 lines, week ~50dp, bar ~40dp), so nothing
+     * clips on launchers with smaller rows either.
      */
     private class Growth(val line: Float, val full: Float, val week: Boolean, val bar: Boolean)
 
     private fun growthOf(design: Design) = when (design) {
-        Design.COMPACT -> Growth(line = 170f, full = 260f, week = true, bar = true)
-        Design.WEEK -> Growth(line = 170f, full = 210f, week = false, bar = true)
-        Design.BIG -> Growth(line = 260f, full = 350f, week = true, bar = true)
-        Design.RING -> Growth(line = 260f, full = 310f, week = true, bar = false)
-        Design.CARD -> Growth(line = 260f, full = 350f, week = true, bar = true)
+        // 1-row designs: line at 2 rows, the rest at 3 rows.
+        Design.COMPACT -> Growth(line = 200f, full = 330f, week = true, bar = true)
+        Design.WEEK -> Growth(line = 200f, full = 330f, week = false, bar = true)
+        // 2-row designs: line at 3 rows, the rest at 4 rows.
+        Design.BIG -> Growth(line = 300f, full = 440f, week = true, bar = true)
+        Design.RING -> Growth(line = 300f, full = 440f, week = true, bar = false)
+        Design.CARD -> Growth(line = 300f, full = 440f, week = true, bar = true)
     }
+
 
     /** Widths from which the 24dp and the 16dp week circles fit. */
     private const val WEEK_MIN_WIDTH_DP = 232f
@@ -244,6 +275,9 @@ object StickWidgets {
         )
         return w.toFloat() to h.toFloat()
     }
+
+    private fun px(context: Context, dp: Int) =
+        (dp * context.resources.displayMetrics.density).toInt()
 
     private fun lineBlock(context: Context, line: String, done: Boolean): RemoteViews {
         val v = RemoteViews(context.packageName, R.layout.widget_block_line)

@@ -41,11 +41,6 @@
             android:textSize="11sp" />
     </LinearLayout>
 
-    <FrameLayout
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1" />
-
     <!-- Growth blocks (line, week, milestone bar) when stretched. -->
     <LinearLayout
         android:id="@+id/widget_extras"
@@ -53,6 +48,7 @@
         android:layout_height="wrap_content"
         android:orientation="vertical" />
 
+    <!-- The one flexible gap: blocks stay under the header, the hero at the bottom. -->
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
