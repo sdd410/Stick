@@ -1,13 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'app.dart';
 import 'controller/pro_scope.dart';
 import 'controller/stick_controller.dart';
 import 'controller/stick_scope.dart';
+import 'domain/tiers.dart';
 import 'services/clip_files.dart';
 import 'services/clip_recorder.dart';
 import 'services/pro_service.dart';
 import 'services/splash_gate.dart';
+import 'services/widget_bridge.dart';
 import 'ui/replay/clip_player.dart';
 
 /// Hosts the app: re-opens (reload + reschedule) whenever it returns to the
@@ -23,7 +27,14 @@ class StickLifecycle extends StatefulWidget {
     this.ready,
     this.splash,
     this.pro,
+    this.widgetLaunch,
+    this.widgetClicks,
   });
+
+  /// The home-screen widget tap that launched the app (`stick://pro` opens
+  /// the Pro screen), and taps while it runs. Null in tests.
+  final Future<Uri?> Function()? widgetLaunch;
+  final Stream<Uri?>? widgetClicks;
 
   /// Checks Play on resume and backs the Pro screen. Null leaves Pro out
   /// (tests that do not care about it).
@@ -50,10 +61,16 @@ class StickLifecycle extends StatefulWidget {
 
 class _StickLifecycleState extends State<StickLifecycle>
     with WidgetsBindingObserver {
+  StreamSubscription<Uri?>? _widgetClicks;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _widgetClicks = widget.widgetClicks?.listen(
+      _onWidgetUri,
+      onError: (Object e) => debugPrint('widget click failed: $e'),
+    );
     // Launched by tapping a reminder: act once the navigator exists.
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       try {
@@ -67,11 +84,26 @@ class _StickLifecycleState extends State<StickLifecycle>
       } catch (e) {
         debugPrint('launch from notification failed: $e');
       }
+      try {
+        final launch = widget.widgetLaunch;
+        if (launch != null) await _onWidgetUri(await launch());
+      } catch (e) {
+        debugPrint('launch from widget failed: $e');
+      }
     });
+  }
+
+  Future<void> _onWidgetUri(Uri? uri) async {
+    if (!isProWidgetUri(uri)) return;
+    await widget.ready;
+    final ctx = navigatorKey.currentContext;
+    if (ctx == null || !ctx.mounted) return;
+    await openPro(ctx, highlight: Feature.homeWidget);
   }
 
   @override
   void dispose() {
+    _widgetClicks?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }

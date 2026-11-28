@@ -11,7 +11,9 @@ import '../domain/habit_access.dart' as access;
 import '../domain/habit_engine.dart';
 import '../domain/models.dart';
 import '../domain/onboarding.dart';
+import '../domain/tiers.dart';
 import '../services/clip_files.dart';
+import '../services/widget_bridge.dart';
 
 abstract class ReminderSink {
   /// [habits] holds only the habits that should get reminders; each one's
@@ -35,17 +37,20 @@ class StickController extends ChangeNotifier {
     required Clock clock,
     required ReminderSink reminders,
     ClipFiles? clipFiles,
+    WidgetSink widgets = const NoopWidgetSink(),
     bool allPro = allProBuild,
   }) : _repo = repo,
        _clock = clock,
        _reminders = reminders,
        _clipFiles = clipFiles,
+       _widgets = widgets,
        _allPro = allPro;
 
   final StickRepository _repo;
   final Clock _clock;
   final ReminderSink _reminders;
   final ClipFiles? _clipFiles;
+  final WidgetSink _widgets;
   final bool _allPro;
   Flags _flags = const Flags(homeStyle: HomeStyle.bigNumber);
 
@@ -203,11 +208,29 @@ class StickController extends ChangeNotifier {
     }
   }
 
+  /// The home-screen widget is best effort too.
+  Future<void> _pushWidget() async {
+    try {
+      await _widgets.push(
+        widgetPayloadFor(
+          habits: _habits,
+          homes: _homes,
+          usable: usableHabitIds,
+          pro: canUse(Feature.homeWidget, entitlement),
+          today: _today,
+        ),
+      );
+    } catch (e, st) {
+      debugPrint('Widget update failed: $e\n$st');
+    }
+  }
+
   Future<void> _refresh() async {
     try {
       await _load();
       _loaded = true;
       await _reschedule();
+      await _pushWidget();
     } finally {
       notifyListeners();
     }
@@ -254,6 +277,7 @@ class StickController extends ChangeNotifier {
       _loaded = true;
       _loadError = null;
       await _reschedule();
+      await _pushWidget();
     } catch (e) {
       _loadError = e;
       rethrow;

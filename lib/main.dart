@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:flutter/services.dart';
+import 'package:home_widget/home_widget.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'app.dart' show openReplayFromNotification;
@@ -15,6 +16,7 @@ import 'services/notification_service.dart';
 import 'services/pro_service.dart';
 import 'services/purchase_store.dart';
 import 'services/splash_gate.dart';
+import 'services/widget_bridge.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -37,6 +39,7 @@ Future<void> main() async {
     clock: DateTime.now,
     reminders: notifications,
     clipFiles: files,
+    widgets: const HomeWidgetSink(),
   );
   final pro = ProService(
     store: PlayPurchaseStore(
@@ -82,6 +85,8 @@ Future<void> main() async {
       ready: ready,
       splash: splash,
       pro: pro,
+      widgetLaunch: HomeWidget.initiallyLaunchedFromHomeWidget,
+      widgetClicks: HomeWidget.widgetClicked,
     ),
   );
 }

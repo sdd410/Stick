@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_description">Your habit\'s day count. Lime once you checked in today.</string>
+    <string name="widget_unlock">Stick Pro: tap to unlock</string>
+    <string name="widget_open">Open Stick</string>
+    <string name="widget_pick_title">Which habit should this widget show?</string>
+</resources>
