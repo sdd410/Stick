@@ -209,9 +209,14 @@ class StickRepository {
   /// Adds [h] (its id and position are ignored) with attempt 1, adopts the
   /// clips kept across a fresh start and selects it. Returns the new id.
   Future<int> createHabit(Habit h, DayKey today) => _db.transaction(() async {
-    final id = (await _aggregate(_db.habits.id.max(), _db.habits) ?? 0) + 1;
     final maxPos = await _aggregate(_db.habits.position.max(), _db.habits);
-    final position = maxPos == null ? 0 : maxPos + 1;
+    return _insertHabit(h, today, maxPos == null ? 0 : maxPos + 1);
+  });
+
+  /// Inserts [h] at [position] with attempt 1, adopts habit-0 clips and
+  /// selects it. Call inside a transaction.
+  Future<int> _insertHabit(Habit h, DayKey today, int position) async {
+    final id = (await _aggregate(_db.habits.id.max(), _db.habits) ?? 0) + 1;
     await _db
         .into(_db.habits)
         .insert(
@@ -240,8 +245,34 @@ class StickRepository {
           ),
         );
     return id;
-  });
+  }
 
+  /// Fresh start on one of several habits: [h] (id and position ignored)
+  /// takes habit [oldId]'s place in the list and is selected, and [oldId] is
+  /// deleted with its attempts and check-ins. Its clips move to the new
+  /// habit if [keepClips] (as kept clips, attempt 0), else they are deleted
+  /// and their paths returned. If [oldId] was the free habit, the new one
+  /// is. Returns a null id (and changes nothing) when [oldId] is unknown.
+  Future<({int? id, List<String> deletedPaths})> replaceHabit(
+    int oldId,
+    Habit h,
+    DayKey today, {
+    required bool keepClips,
+  }) => _db.transaction(() async {
+    final old = await (_db.select(
+      _db.habits,
+    )..where((t) => t.id.equals(oldId))).getSingleOrNull();
+    if (old == null) return (id: null, deletedPaths: const <String>[]);
+    final paths = await _dropHabit(oldId, keepClips: keepClips);
+    final id = await _insertHabit(h, today, old.position);
+    final f = await flags();
+    if (f.freeHabitId == oldId) {
+      await (_db.update(_db.flags)..where((t) => t.id.equals(1))).write(
+        db.FlagsCompanion(freeHabitId: Value(id)),
+      );
+    }
+    return (id: id, deletedPaths: paths);
+  });
   Future<void> updateHabit(Habit h) async {
     await (_db.update(
       _db.habits,
@@ -354,25 +385,7 @@ class StickRepository {
   /// files.
   Future<List<String>> freshStart(int habitId, {required bool keepClips}) =>
       _db.transaction(() async {
-        final mine = _db.clips.habitId.equals(habitId);
-        var paths = <String>[];
-        if (keepClips) {
-          await (_db.update(_db.clips)..where((_) => mine)).write(
-            const db.ClipsCompanion(habitId: Value(0), attempt: Value(0)),
-          );
-        } else {
-          final rows = await (_db.select(_db.clips)..where((_) => mine)).get();
-          paths = rows.map((r) => r.path).toList();
-          await (_db.delete(_db.clips)..where((_) => mine)).go();
-        }
-        await (_db.delete(
-          _db.checkIns,
-        )..where((t) => t.habitId.equals(habitId))).go();
-        await (_db.delete(
-          _db.attempts,
-        )..where((t) => t.habitId.equals(habitId))).go();
-        await (_db.delete(_db.habits)..where((t) => t.id.equals(habitId))).go();
-
+        final paths = await _dropHabit(habitId, keepClips: keepClips);
         final f = await flags();
         if (f.selectedHabitId == habitId) {
           final next = await _aggregate(_db.habits.id.min(), _db.habits);
@@ -382,6 +395,34 @@ class StickRepository {
         }
         return paths;
       });
+
+  /// Deletes [habitId] with its attempts and check-ins; its clips move to
+  /// habit 0 if [keepClips], else are deleted (their paths are returned).
+  /// Call inside a transaction.
+  Future<List<String>> _dropHabit(
+    int habitId, {
+    required bool keepClips,
+  }) async {
+    final mine = _db.clips.habitId.equals(habitId);
+    var paths = <String>[];
+    if (keepClips) {
+      await (_db.update(_db.clips)..where((_) => mine)).write(
+        const db.ClipsCompanion(habitId: Value(0), attempt: Value(0)),
+      );
+    } else {
+      final rows = await (_db.select(_db.clips)..where((_) => mine)).get();
+      paths = rows.map((r) => r.path).toList();
+      await (_db.delete(_db.clips)..where((_) => mine)).go();
+    }
+    await (_db.delete(
+      _db.checkIns,
+    )..where((t) => t.habitId.equals(habitId))).go();
+    await (_db.delete(
+      _db.attempts,
+    )..where((t) => t.habitId.equals(habitId))).go();
+    await (_db.delete(_db.habits)..where((t) => t.id.equals(habitId))).go();
+    return paths;
+  }
 
   Future<Clip> addClip(
     int habitId,

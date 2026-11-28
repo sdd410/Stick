@@ -433,6 +433,110 @@ void main() {
       expect(log, ['home']);
     });
 
+    group('fresh start on one of two habits', () {
+      late File readClip;
+
+      Future<void> seedTwoWithClip(WidgetTester t) async {
+        await seed(t);
+        await addSecond(t);
+        await t.runAsync(() async {
+          readClip = File('${tmp.path}/r.m4a')..writeAsStringSync('x');
+          await c.addClip(ClipType.voice, readClip.path, 3000);
+        });
+      }
+
+      Future<void> startFresh(WidgetTester t, {required String keep}) async {
+        await tapTile(t, 'Fresh start');
+        await t.tap(find.text('Yes, start fresh'));
+        await t.pumpAndSettle();
+        await t.tap(find.text(keep));
+        await settleAsync(t);
+      }
+
+      Future<void> finishSetup(WidgetTester t) async {
+        Future<void> tapText(String text) async {
+          await t.tap(find.text(text).last);
+          await t.pumpAndSettle();
+        }
+
+        await tapText('Start');
+        await tapText('Skip');
+        await tapText('Skip');
+        await tapText('Meditate');
+        await tapText('Continue');
+        await t.enterText(find.byType(TextField), 'Loose');
+        await tapText('Continue');
+        await tapText('Continue');
+        await settleAsync(t);
+        await tapText('Got it');
+        await tapText('I promise');
+        await settleAsync(t);
+      }
+
+      testWidgets('sets up the replacement first, then swaps it in at the '
+          'same place with the kept clips', (t) async {
+        usePro();
+        await seedTwoWithClip(t);
+        await pump(t);
+        expect(c.snapshot!.habit.name, 'Read');
+        await startFresh(t, keep: 'Yes, keep');
+        // Nothing is deleted before setup is done.
+        expect(find.byType(SetupFlow), findsOneWidget);
+        expect(c.habits.map((h) => h.name), ['Walk', 'Read']);
+        await finishSetup(t);
+        expect(find.byType(SetupFlow), findsNothing);
+        expect(c.habits.map((h) => h.name), ['Walk', 'Meditate']);
+        expect(c.snapshot!.habit.name, 'Meditate');
+        expect(c.snapshot!.clips.single.path, readClip.path);
+        expect(readClip.existsSync(), isTrue);
+        expect(c.homes.keys.first, 1); // Walk untouched
+        expect(log.last, 'home');
+      });
+
+      testWidgets('backing out of setup changes nothing', (t) async {
+        usePro();
+        await seedTwoWithClip(t);
+        await pump(t);
+        await startFresh(t, keep: 'No');
+        expect(find.byType(SetupFlow), findsOneWidget);
+        await t.binding.handlePopRoute();
+        await settleAsync(t);
+        expect(find.byType(SetupFlow), findsNothing);
+        expect(c.habits.map((h) => h.name), ['Walk', 'Read']);
+        expect(c.snapshot!.habit.name, 'Read');
+        expect(c.snapshot!.clips, hasLength(1));
+        expect(readClip.existsSync(), isTrue);
+      });
+
+      testWidgets('a free user starting the usable habit over keeps the new '
+          'one usable', (t) async {
+        usePro();
+        await seed(t);
+        await addSecond(t);
+        await t.runAsync(() async {
+          c = StickController(
+            repo: StickRepository(db),
+            clock: () => now,
+            reminders: sink,
+            clipFiles: SyncDeleteFiles(tmp),
+            allPro: false,
+          );
+          await c.open();
+        });
+        expect(c.snapshot!.habit.name, 'Walk');
+        await pump(t);
+        await tapTile(t, 'Fresh start');
+        await t.tap(find.text('Yes, start fresh'));
+        await settleAsync(t);
+        expect(find.byType(ProScreen), findsNothing);
+        expect(find.byType(SetupFlow), findsOneWidget);
+        await finishSetup(t);
+        expect(c.habits.map((h) => h.name), ['Meditate', 'Read']);
+        expect(c.usableHabitIds, {c.selectedHabitId});
+        expect(c.snapshot!.habit.name, 'Meditate');
+      });
+    });
+
     testWidgets('at day 14 there is no nudge', (t) async {
       usePro();
       await seed(t);

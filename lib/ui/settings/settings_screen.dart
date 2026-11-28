@@ -15,6 +15,7 @@ import '../../theme.dart';
 import '../contact/talk_screen.dart';
 import '../habits/archived_screen.dart';
 import '../pro/pro_chip.dart';
+import '../setup/setup_flow.dart';
 import 'battery_tip_card.dart';
 
 const freshStartHeadline = 'Day 1 you said this. Still switching?';
@@ -205,6 +206,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ) ??
           false;
       if (!mounted) return;
+    }
+    final habitId = c.snapshot?.habit.id;
+    if (habitId != null && c.homes.length >= 2) {
+      // Other habits stay: set up the replacement first and swap it in at
+      // the end, so backing out of setup changes nothing.
+      await nav.push<void>(
+        MaterialPageRoute(
+          builder: (ctx) => SetupFlow(
+            replacing: (habitId: habitId, keepClips: keep),
+            onRecordFirstClip: widget.onRecordFirstClip,
+            onFinished: () {
+              nav.popUntil((r) => r.isFirst);
+              widget.onShowHome?.call();
+            },
+          ),
+        ),
+      );
+      return;
     }
     await c.freshStart(keepClips: keep);
     nav.popUntil((r) => r.isFirst);

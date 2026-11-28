@@ -390,6 +390,56 @@ class StickController extends ChangeNotifier {
     await _refresh();
   });
 
+  /// Fresh start on one habit while others exist: a new habit (set up by
+  /// the user) takes [oldId]'s place in the list and is selected. No Pro
+  /// gate: it replaces, it does not add. Kept clips move to the new habit.
+  /// If [oldId] was the free user's usable habit, the new one is.
+  Future<void> replaceHabit(
+    int oldId, {
+    required bool keepClips,
+    required String name,
+    String? tiny,
+    required String why,
+    required int reminderMinutes,
+    String emoji = defaultEmoji,
+    String? templateId,
+    QuitDayAnswer? quizQuitDay,
+    QuitReason? quizReason,
+  }) => _run(() async {
+    final wasFreeUsable = !entitlement.isPro && usableHabitIds.contains(oldId);
+    final now = _clock();
+    final t = tiny?.trim();
+    final r = await _repo.replaceHabit(
+      oldId,
+      Habit(
+        id: 0,
+        name: name.trim(),
+        tiny: (t == null || t.isEmpty) ? null : t,
+        why: why.trim(),
+        reminderMinutes: reminderMinutes,
+        createdAt: now,
+        emoji: emoji,
+        templateId: templateId,
+        quizQuitDay: quizQuitDay,
+        quizReason: quizReason,
+      ),
+      dayKeyOf(now),
+      keepClips: keepClips,
+    );
+    final id = r.id;
+    if (id != null && wasFreeUsable) {
+      await _repo.setFlags((await _repo.flags()).copyWith(freeHabitId: id));
+    }
+    final files = _clipFiles;
+    await _deleteFiles(
+      files == null ? r.deletedPaths : r.deletedPaths.map(files.resolve),
+    );
+    // The user just set it up: show it, even if it is read-only.
+    _viewing = id;
+    await _refresh();
+    if (id != null && canCheckIn(id)) _viewing = null;
+  });
+
   /// Edits the habit after setup. Changing the reminder time re-plans the
   /// reminders, because every op ends in [_refresh].
   Future<void> updateHabit({

@@ -324,6 +324,87 @@ void main() {
     expect(s.clips.single.attempt, 0);
   });
 
+  group('replaceHabit', () {
+    Future<void> three() async {
+      await repo.createHabit(_habit, '2026-11-20');
+      await repo.createHabit(_habit.copyWith(name: 'Read'), '2026-11-20');
+      await repo.createHabit(_habit.copyWith(name: 'Draw'), '2026-11-20');
+      await repo.checkIn(2, '2026-11-20', tiny: false);
+      await repo.addClip(
+        2,
+        ClipType.voice,
+        'clips/b.m4a',
+        1,
+        1000,
+        DateTime(2026),
+        attempt: 1,
+      );
+    }
+
+    test('swaps in the new habit at the old one\'s position, selected, and '
+        'moves kept clips onto it', () async {
+      await three();
+      final before = (await repo.load(1))!;
+      final r = await repo.replaceHabit(
+        2,
+        _habit.copyWith(name: 'Run'),
+        '2026-11-25',
+        keepClips: true,
+      );
+      expect(r.deletedPaths, isEmpty);
+      expect((await repo.habits()).map((h) => h.name), ['Walk', 'Run', 'Draw']);
+      expect(await repo.load(2), isNull);
+      final after = (await repo.load(1))!;
+      expect(after.habit, before.habit);
+      expect(after.allCheckIns, before.allCheckIns);
+      expect(after.current, before.current);
+      final s = (await repo.load(r.id!))!;
+      expect(s.habit.name, 'Run');
+      expect(s.current.startDay, '2026-11-25');
+      expect(s.allCheckIns, isEmpty);
+      expect(s.clips.single.path, 'clips/b.m4a');
+      expect(s.clips.single.attempt, 0);
+      expect((await repo.flags()).selectedHabitId, r.id);
+      expect(await db.select(db.checkIns).get(), isEmpty);
+    });
+
+    test('without keepClips the old clips are deleted and returned', () async {
+      await three();
+      final r = await repo.replaceHabit(
+        2,
+        _habit.copyWith(name: 'Run'),
+        '2026-11-25',
+        keepClips: false,
+      );
+      expect(r.deletedPaths, ['clips/b.m4a']);
+      expect((await repo.load(r.id!))!.clips, isEmpty);
+    });
+
+    test('the free habit moves to the replacement', () async {
+      await three();
+      await repo.setFlags((await repo.flags()).copyWith(freeHabitId: 2));
+      final r = await repo.replaceHabit(
+        2,
+        _habit.copyWith(name: 'Run'),
+        '2026-11-25',
+        keepClips: false,
+      );
+      expect((await repo.flags()).freeHabitId, r.id);
+    });
+
+    test('an unknown id changes nothing', () async {
+      await three();
+      final r = await repo.replaceHabit(
+        9,
+        _habit.copyWith(name: 'Run'),
+        '2026-11-25',
+        keepClips: false,
+      );
+      expect(r.id, isNull);
+      expect(await repo.habits(), hasLength(3));
+    });
+  });
+
   test('freshStart keeps the global flags (home style, tips)', () async {
     await repo.createHabit(_habit, '2026-11-20');
     await repo.setFlags(

@@ -40,7 +40,16 @@ const _timeChips = [
 ];
 
 class SetupFlow extends StatefulWidget {
-  const SetupFlow({super.key, this.onRecordFirstClip, this.onFinished});
+  const SetupFlow({
+    super.key,
+    this.onRecordFirstClip,
+    this.onFinished,
+    this.replacing,
+  });
+
+  /// Set for a fresh start on one of several habits: the promise replaces
+  /// that habit (keeping or deleting its clips) instead of adding one.
+  final ({int habitId, bool keepClips})? replacing;
 
   /// Opens the record screen; null hides the first-message offer.
   final Future<void> Function()? onRecordFirstClip;
@@ -100,16 +109,32 @@ class _SetupFlowState extends State<SetupFlow> {
     final controller = StickScope.of(context);
     setState(() => _busy = true);
     try {
-      await controller.createHabit(
-        name: habit.name,
-        tiny: habit.tiny,
-        why: _why.text,
-        reminderMinutes: _minutes,
-        emoji: habit.emoji,
-        templateId: habit.templateId,
-        quizQuitDay: _quitDay,
-        quizReason: _reason,
-      );
+      final replacing = widget.replacing;
+      if (replacing != null) {
+        await controller.replaceHabit(
+          replacing.habitId,
+          keepClips: replacing.keepClips,
+          name: habit.name,
+          tiny: habit.tiny,
+          why: _why.text,
+          reminderMinutes: _minutes,
+          emoji: habit.emoji,
+          templateId: habit.templateId,
+          quizQuitDay: _quitDay,
+          quizReason: _reason,
+        );
+      } else {
+        await controller.createHabit(
+          name: habit.name,
+          tiny: habit.tiny,
+          why: _why.text,
+          reminderMinutes: _minutes,
+          emoji: habit.emoji,
+          templateId: habit.templateId,
+          quizQuitDay: _quitDay,
+          quizReason: _reason,
+        );
+      }
       if (record) await widget.onRecordFirstClip?.call();
       widget.onFinished?.call();
     } finally {

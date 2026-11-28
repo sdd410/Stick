@@ -234,6 +234,30 @@ void main() {
     },
   );
 
+  test(
+    'replaceHabit swaps the selected habit for a new one in place',
+    () async {
+      await setup();
+      await second();
+      await c.selectHabit(1);
+      final readBefore = c.snapshotOf(2)!;
+      await c.replaceHabit(
+        1,
+        keepClips: false,
+        name: 'Run',
+        why: 'Legs',
+        reminderMinutes: 600,
+      );
+      expect(c.habits.map((h) => h.name), ['Run', 'Read']);
+      expect(c.snapshot!.habit.name, 'Run');
+      expect(c.home!.dayNumber, 1);
+      final readAfter = c.snapshotOf(2)!;
+      expect(readAfter.habit, readBefore.habit);
+      expect(readAfter.current, readBefore.current);
+      expect(sink.last.map((s) => s.habit.name), ['Run', 'Read']);
+    },
+  );
+
   test('open records the first miss of every paused habit', () async {
     await setup();
     await second();
@@ -388,6 +412,34 @@ void main() {
       final f = makeFile('a.m4a');
       await c.addClip(ClipType.voice, f.path, 4000);
       await c.deleteClip(c.snapshot!.clips.single.id);
+      expect(c.snapshot!.clips, isEmpty);
+      expect(f.existsSync(), isFalse);
+    });
+
+    test('replaceHabit keeps the clips (rows and files) on the new habit, '
+        'or deletes them', () async {
+      await setup();
+      await c.createHabit(name: 'Read', why: 'b', reminderMinutes: 1200);
+      final f = makeFile('a.m4a');
+      expect(c.snapshot!.habit.name, 'Walk'); // the usable one (free)
+      await c.addClip(ClipType.voice, f.path, 4000);
+      await c.replaceHabit(
+        1,
+        keepClips: true,
+        name: 'Draw',
+        why: 'c',
+        reminderMinutes: 600,
+      );
+      expect(c.snapshot!.habit.name, 'Draw');
+      expect(c.snapshot!.clips.single.path, f.path);
+      expect(f.existsSync(), isTrue);
+      await c.replaceHabit(
+        c.selectedHabitId!,
+        keepClips: false,
+        name: 'Paint',
+        why: 'd',
+        reminderMinutes: 600,
+      );
       expect(c.snapshot!.clips, isEmpty);
       expect(f.existsSync(), isFalse);
     });
@@ -554,6 +606,42 @@ void main() {
       await pc.setFreeHabit(a);
       expect(pc.usableHabitIds, {a});
       expect(pc.isReadOnly(b), isTrue);
+    });
+
+    test(
+      'a free user replacing the usable habit keeps the new one usable',
+      () async {
+        await two();
+        final walk = pc.habits.first.id; // the oldest: usable by fallback
+        final read = pc.habits.last.id;
+        expect(pc.usableHabitIds, {walk});
+        await pc.replaceHabit(
+          walk,
+          keepClips: false,
+          name: 'Run',
+          why: 'c',
+          reminderMinutes: 600,
+        );
+        final run = pc.selectedHabitId!;
+        expect(pc.habits.map((h) => h.name), ['Run', 'Read']);
+        expect(pc.usableHabitIds, {run});
+        expect(pc.canCheckIn(read), isFalse);
+        expect(sink.last.map((s) => s.habit.id), [run]);
+      },
+    );
+
+    test('replaceHabit skips the Pro gate: free users can start one of two '
+        'habits over', () async {
+      await two();
+      final read = pc.habits.last.id;
+      await pc.replaceHabit(
+        read,
+        keepClips: false,
+        name: 'Draw',
+        why: 'c',
+        reminderMinutes: 600,
+      );
+      expect(pc.habits.map((h) => h.name), ['Walk', 'Draw']);
     });
 
     test('free users can archive; the other habit becomes usable', () async {
