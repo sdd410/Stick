@@ -52,7 +52,12 @@ class StickController extends ChangeNotifier {
   List<Habit> _habits = const [];
   final Map<int, Snapshot> _snapshots = {};
   final Map<int, HomeState> _homes = {};
+  final Map<int, Snapshot> _archived = {};
   int? _selected;
+
+  /// A read-only habit the user picked from the switcher to look at. Only
+  /// then may the selection rest on a habit that can't be checked into.
+  int? _viewing;
   bool _loaded = false;
   Object? _loadError;
 
@@ -67,6 +72,10 @@ class StickController extends ChangeNotifier {
   /// The selected habit's snapshot and home state.
   Snapshot? get snapshot => _selected == null ? null : _snapshots[_selected];
   HomeState? get home => _selected == null ? null : _homes[_selected];
+
+  /// Any habit's snapshot, archived ones included (for the history).
+  Snapshot? snapshotOf(int habitId) =>
+      _snapshots[habitId] ?? _archived[habitId];
 
   /// The stored Pro result with the offline rules applied.
   Entitlement get entitlement => effectiveEntitlement(
@@ -86,6 +95,13 @@ class StickController extends ChangeNotifier {
   );
 
   bool canCheckIn(int habitId) => usableHabitIds.contains(habitId);
+
+  /// A live habit that Pro ending made read-only.
+  bool isReadOnly(int habitId) =>
+      _homes.containsKey(habitId) && !canCheckIn(habitId);
+
+  /// True when the selected habit exists and can't be changed.
+  bool get _selectedReadOnly => _selected != null && isReadOnly(_selected!);
 
   /// Habits that get reminders: the usable ones.
   Set<int> get remindedHabitIds => usableHabitIds;
@@ -107,10 +123,10 @@ class StickController extends ChangeNotifier {
     final habits = await _repo.habits();
     final flags = await _repo.flags();
     final snapshots = <int, Snapshot>{};
+    final archived = <int, Snapshot>{};
     final homes = <int, HomeState>{};
     final files = _clipFiles;
     for (final h in habits) {
-      if (h.archived) continue;
       var s = await _repo.load(h.id);
       if (s == null) continue;
       if (files != null) {
@@ -120,23 +136,36 @@ class StickController extends ChangeNotifier {
           for (final c in s.clips) c.copyWith(path: files.resolve(c.path)),
         ]);
       }
+      if (h.archived) {
+        archived[h.id] = s;
+        continue;
+      }
       snapshots[h.id] = s;
       homes[h.id] = _compute(s);
     }
-    // A stale or archived selection falls back to the first live habit, so a
-    // user with habits never lands on setup.
     final wanted = flags.selectedHabitId;
     _habits = habits;
     _flags = flags;
     _snapshots
       ..clear()
       ..addAll(snapshots);
+    _archived
+      ..clear()
+      ..addAll(archived);
     _homes
       ..clear()
       ..addAll(homes);
-    _selected = snapshots.containsKey(wanted)
+    // A stale or archived selection falls back to a live habit, so a user
+    // with habits never lands on setup. A read-only selection also moves to
+    // the usable habit, unless the user picked it to look at.
+    final usable = usableHabitIds;
+    final keep =
+        snapshots.containsKey(wanted) &&
+        (usable.contains(wanted) || wanted == _viewing);
+    _selected = keep
         ? wanted
-        : snapshots.keys.firstOrNull;
+        : snapshots.keys.where(usable.contains).firstOrNull ??
+              snapshots.keys.firstOrNull;
   }
 
   HomeState _compute(Snapshot s) {
@@ -236,7 +265,38 @@ class StickController extends ChangeNotifier {
   /// Shows another habit. Ignored for an unknown or archived id.
   Future<void> selectHabit(int id) => _run(() async {
     if (!_snapshots.containsKey(id)) return;
+    _viewing = canCheckIn(id) ? null : id;
     await _repo.setFlags((await _repo.flags()).copyWith(selectedHabitId: id));
+    await _refresh();
+  });
+
+  /// Archives or restores a habit. Archiving stops its reminders (only
+  /// usable habits get them) and moves the selection to the next live habit.
+  /// The last live habit can't be archived. Restoring isn't gated here: the
+  /// UI asks for Pro first.
+  Future<void> setArchived(int habitId, bool archived) => _run(() async {
+    final h = _habits.where((x) => x.id == habitId).firstOrNull;
+    if (h == null || h.archived == archived) return;
+    if (archived) {
+      final live = [
+        for (final x in _habits)
+          if (!x.archived) x.id,
+      ];
+      if (live.length < 2) return;
+      await _repo.updateHabit(h.copyWith(archived: true));
+      if (_selected == habitId) {
+        // The next live habit after it, wrapping; a usable one if any.
+        final i = live.indexOf(habitId);
+        final order = [...live.skip(i + 1), ...live.take(i)];
+        final usable = usableHabitIds;
+        final next = order.where(usable.contains).firstOrNull ?? order.first;
+        await _repo.setFlags(
+          (await _repo.flags()).copyWith(selectedHabitId: next),
+        );
+      }
+    } else {
+      await _repo.updateHabit(h.copyWith(archived: false));
+    }
     await _refresh();
   });
 
@@ -300,7 +360,7 @@ class StickController extends ChangeNotifier {
     required int reminderMinutes,
   }) => _run(() async {
     final s = snapshot;
-    if (s == null) return;
+    if (s == null || _selectedReadOnly) return;
     final t = tiny?.trim();
     await _repo.updateHabit(
       s.habit.copyWith(
@@ -330,14 +390,14 @@ class StickController extends ChangeNotifier {
 
   Future<void> pickBackUp() => _run(() async {
     final s = snapshot;
-    if (s == null) return;
+    if (s == null || _selectedReadOnly) return;
     await _repo.pickBackUp(s.habit.id, _today);
     await _refresh();
   });
 
   Future<void> resetAttempt() => _run(() async {
     final s = snapshot;
-    if (s == null) return;
+    if (s == null || _selectedReadOnly) return;
     await _repo.resetAttempt(s.habit.id, _today);
     await _refresh();
   });
@@ -369,6 +429,11 @@ class StickController extends ChangeNotifier {
         final h = home;
         if (s == null || h == null) {
           throw StateError('No habit to attach the clip to');
+        }
+        // Throws rather than ignoring it, so the record screen says it
+        // could not save and deletes the file.
+        if (_selectedReadOnly) {
+          throw StateError('This habit is read-only');
         }
         await _repo.addClip(
           s.habit.id,

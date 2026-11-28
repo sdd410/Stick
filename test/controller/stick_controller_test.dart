@@ -486,5 +486,131 @@ void main() {
       expect(pc.usableHabitIds, {last});
       expect(sink.last.map((s) => s.habit.id), [last]);
     });
+
+    test('after Pro ends, open selects the usable habit, not the stored '
+        'read-only one', () async {
+      await two();
+      await pc.recordOwned(const OwnedPurchases(lifetime: true));
+      // Read (newest) is selected by createHabit.
+      expect(pc.selectedHabitId, pc.habits.last.id);
+      await pc.recordOwned(const OwnedPurchases());
+      expect(pc.selectedHabitId, pc.habits.first.id);
+      await pc.open();
+      expect(pc.selectedHabitId, pc.habits.first.id);
+    });
+
+    test(
+      'an explicitly selected read-only habit stays selected to view',
+      () async {
+        await two();
+        await pc.recordOwned(const OwnedPurchases());
+        final other = pc.habits.last.id;
+        await pc.selectHabit(other);
+        expect(pc.selectedHabitId, other);
+        expect(pc.isReadOnly(other), isTrue);
+        expect(pc.isReadOnly(pc.habits.first.id), isFalse);
+        await pc.open();
+        expect(pc.selectedHabitId, other);
+      },
+    );
+
+    test('pickBackUp, resetAttempt, updateHabit and addClip do nothing on a '
+        'read-only habit', () async {
+      await two();
+      await pc.recordOwned(const OwnedPurchases());
+      final other = pc.habits.last.id;
+      await pc.selectHabit(other);
+      now = now.add(const Duration(days: 10));
+      await pc.open();
+      await pc.selectHabit(other);
+      expect(pc.home!.paused, isTrue);
+      await pc.pickBackUp();
+      expect(pc.home!.paused, isTrue);
+      await pc.resetAttempt();
+      expect(pc.home!.attemptNumber, 1);
+      await pc.updateHabit(name: 'X', why: 'y', reminderMinutes: 1);
+      expect(pc.snapshot!.habit.name, 'Read');
+      await expectLater(
+        pc.addClip(ClipType.voice, '/tmp/x.m4a', 1000),
+        throwsStateError,
+      );
+      expect(pc.snapshot!.clips, isEmpty);
+    });
+
+    test('free users can archive; the other habit becomes usable', () async {
+      await two();
+      await pc.recordOwned(const OwnedPurchases());
+      final first = pc.habits.first.id;
+      final other = pc.habits.last.id;
+      await pc.setArchived(first, true);
+      expect(pc.usableHabitIds, {other});
+      expect(pc.selectedHabitId, other);
+      expect(sink.last.map((s) => s.habit.id), [other]);
+    });
+  });
+
+  group('archive', () {
+    test('archiving stops reminders and hides the habit from homes', () async {
+      await setup();
+      await second();
+      await c.setArchived(1, true);
+      expect(c.homes.keys, [2]);
+      expect(c.habits.firstWhere((h) => h.id == 1).archived, isTrue);
+      expect(sink.last.map((s) => s.habit.id), [2]);
+      expect(c.remindedHabitIds, {2});
+    });
+
+    test('archiving the selected habit selects the next live one', () async {
+      await setup();
+      await second();
+      await c.createHabit(name: 'Run', why: 'z', reminderMinutes: 600);
+      await c.selectHabit(2);
+      await c.setArchived(2, true);
+      expect(c.selectedHabitId, 3);
+      expect(c.snapshot!.habit.name, 'Run');
+      // Survives a reopen.
+      await c.open();
+      expect(c.selectedHabitId, 3);
+    });
+
+    test(
+      'archiving the last live habit (wrapping) selects the first',
+      () async {
+        await setup();
+        await second();
+        expect(c.selectedHabitId, 2);
+        await c.setArchived(2, true);
+        expect(c.selectedHabitId, 1);
+        expect(c.needsSetup, isFalse);
+      },
+    );
+
+    test('the last live habit cannot be archived', () async {
+      await setup();
+      await c.setArchived(1, true);
+      expect(c.habits.single.archived, isFalse);
+      expect(c.homes.keys, [1]);
+      expect(c.selectedHabitId, 1);
+    });
+
+    test('restore brings the habit and its reminders back', () async {
+      await setup();
+      await second();
+      await c.setArchived(1, true);
+      await c.setArchived(1, false);
+      expect(c.homes.keys, [1, 2]);
+      expect(sink.last.map((s) => s.habit.id), [1, 2]);
+      expect(c.selectedHabitId, 2);
+    });
+
+    test('archived habits keep a snapshot for the history', () async {
+      await setup();
+      await c.checkIn();
+      await second();
+      await c.setArchived(1, true);
+      expect(c.snapshotOf(1)!.allCheckIns, hasLength(1));
+      expect(c.snapshotOf(2)!.habit.name, 'Read');
+      expect(c.snapshotOf(99), isNull);
+    });
   });
 }
