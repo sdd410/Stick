@@ -199,6 +199,43 @@ void main() {
     },
   );
 
+  test('1→2 with kept clips but no habit (fresh start mid-setup) parks them '
+      'at habit 0 for the next habit to adopt', () async {
+    final schema = await verifier.schemaAt(1);
+    final old = v1.DatabaseAtV1(schema.newConnection());
+    await old
+        .into(old.clips)
+        .insert(
+          v1.ClipsCompanion.insert(
+            type: 'voice',
+            path: 'clips/1.m4a',
+            attempt: 0,
+            recordedAt: _secs(DateTime(2026, 10, 20, 9)),
+            dayNumber: 1,
+            durationMs: 3000,
+          ),
+        );
+    await old.close();
+    final db = StickDatabase.forTesting(schema.newConnection());
+    addTearDown(db.close);
+    await verifier.migrateAndValidate(db, 2);
+    expect((await db.select(db.clips).get()).single.habitId, 0);
+    final repo = StickRepository(db);
+    expect(await repo.habits(), isEmpty);
+    final id = await repo.createHabit(
+      Habit(
+        id: 0,
+        name: 'Read',
+        tiny: null,
+        why: 'x',
+        reminderMinutes: 480,
+        createdAt: DateTime(2026, 12, 1),
+      ),
+      '2026-12-01',
+    );
+    expect((await repo.load(id))!.clips.single.path, 'clips/1.m4a');
+  });
+
   test('1→2 on a pre-1.1 database (missing columns) starts empty', () async {
     final db = StickDatabase.forTesting(
       NativeDatabase.memory(

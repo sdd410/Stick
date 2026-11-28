@@ -244,11 +244,17 @@ class StickDatabase extends _$StickDatabase {
         columnTransformer: {checkIns.habitId: const Constant(1)},
       ),
     );
-    // Kept clips (attempt 0) belong to the only habit too.
+    // Kept clips (attempt 0) belong to the only habit too. With no habit
+    // (a fresh start that kept clips, setup not finished) they belong to
+    // none: habit 0, which the next new habit adopts.
+    final hasHabit1 =
+        await customSelect('SELECT 1 FROM habits WHERE id = 1')
+            .getSingleOrNull() !=
+        null;
     await m.alterTable(
       TableMigration(
         clips,
-        columnTransformer: {clips.habitId: const Constant(1)},
+        columnTransformer: {clips.habitId: Constant(hasHabit1 ? 1 : 0)},
       ),
     );
     await m.alterTable(
