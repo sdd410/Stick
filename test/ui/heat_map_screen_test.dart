@@ -84,4 +84,30 @@ void main() {
     await t.pump();
     expect(find.text('24 Nov · Showed up'), findsOneWidget);
   });
+
+  testWidgets('weekday letters M T W T F S S render in order, pinned', (
+    t,
+  ) async {
+    await pump(t);
+    final col = find.byKey(const ValueKey('weekday-letters'));
+    final letters = t
+        .widgetList<Text>(find.descendant(of: col, matching: find.byType(Text)))
+        .map((w) => w.data)
+        .toList();
+    expect(letters, ['M', 'T', 'W', 'T', 'F', 'S', 'S']);
+    final ys = [
+      for (final e
+          in find.descendant(of: col, matching: find.byType(Text)).evaluate())
+        t.getTopLeft(find.byWidget(e.widget)).dy,
+    ];
+    expect([...ys]..sort(), ys);
+    // Row alignment: Monday letter sits level with a Monday cell.
+    expect(
+      ys.first,
+      closeTo(
+        t.getTopLeft(find.byKey(const ValueKey('cell-2026-11-23'))).dy,
+        4,
+      ),
+    );
+  });
 }

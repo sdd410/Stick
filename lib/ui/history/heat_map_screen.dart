@@ -79,7 +79,7 @@ class _HeatMapScreenState extends State<HeatMapScreen> {
       final divider = startsAttempt
           ? Container(
               width: 1,
-              height: 7 * _cell + 6 * _gap,
+              height: 7 * (_cell + _gap),
               margin: const EdgeInsets.only(right: _gap),
               color: StickColors.muted,
             )
@@ -135,19 +135,43 @@ class _HeatMapScreenState extends State<HeatMapScreen> {
               style: textTheme.titleMedium,
             ),
             const SizedBox(height: 16),
-            SingleChildScrollView(
-              controller: _scroll,
-              scrollDirection: Axis.horizontal,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(children: labels),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: columns,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Column(
+                  key: const ValueKey('weekday-letters'),
+                  children: [
+                    const SizedBox(height: 20, width: 20),
+                    for (final l in const ['M', 'T', 'W', 'T', 'F', 'S', 'S'])
+                      SizedBox(
+                        width: 20,
+                        height: _cell + _gap,
+                        child: Text(
+                          l,
+                          style: textTheme.bodySmall?.copyWith(
+                            color: StickColors.muted,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                Expanded(
+                  child: SingleChildScrollView(
+                    controller: _scroll,
+                    scrollDirection: Axis.horizontal,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(children: labels),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: columns,
+                        ),
+                      ],
+                    ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ],
         ),
