@@ -4,7 +4,10 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
 import '../data/repository.dart';
+import '../config.dart';
 import '../domain/day_clock.dart';
+import '../domain/entitlement.dart';
+import '../domain/habit_access.dart' as access;
 import '../domain/habit_engine.dart';
 import '../domain/models.dart';
 import '../domain/onboarding.dart';
@@ -32,15 +35,19 @@ class StickController extends ChangeNotifier {
     required Clock clock,
     required ReminderSink reminders,
     ClipFiles? clipFiles,
+    bool allPro = allProBuild,
   }) : _repo = repo,
        _clock = clock,
        _reminders = reminders,
-       _clipFiles = clipFiles;
+       _clipFiles = clipFiles,
+       _allPro = allPro;
 
   final StickRepository _repo;
   final Clock _clock;
   final ReminderSink _reminders;
   final ClipFiles? _clipFiles;
+  final bool _allPro;
+  Flags _flags = const Flags(homeStyle: HomeStyle.bigNumber);
 
   List<Habit> _habits = const [];
   final Map<int, Snapshot> _snapshots = {};
@@ -61,11 +68,27 @@ class StickController extends ChangeNotifier {
   Snapshot? get snapshot => _selected == null ? null : _snapshots[_selected];
   HomeState? get home => _selected == null ? null : _homes[_selected];
 
-  /// Habits that get reminders. Every non-archived habit for now.
-  Set<int> get remindedHabitIds => {
-    for (final h in _habits)
-      if (!h.archived) h.id,
-  };
+  /// The stored Pro result with the offline rules applied.
+  Entitlement get entitlement => effectiveEntitlement(
+    stored: Entitlement(
+      source: _flags.proSource,
+      checkedAt: _flags.proCheckedAt,
+    ),
+    now: _clock(),
+    allPro: _allPro,
+  );
+
+  /// Habits that can be checked into: all live ones with Pro, else one.
+  Set<int> get usableHabitIds => access.usableHabitIds(
+    habits: _habits,
+    entitlement: entitlement,
+    freeHabitId: _flags.freeHabitId,
+  );
+
+  bool canCheckIn(int habitId) => usableHabitIds.contains(habitId);
+
+  /// Habits that get reminders: the usable ones.
+  Set<int> get remindedHabitIds => usableHabitIds;
 
   /// False until the first load finishes, so the UI never flashes setup.
   bool get loaded => _loaded;
@@ -104,6 +127,7 @@ class StickController extends ChangeNotifier {
     // user with habits never lands on setup.
     final wanted = flags.selectedHabitId;
     _habits = habits;
+    _flags = flags;
     _snapshots
       ..clear()
       ..addAll(snapshots);
@@ -216,6 +240,27 @@ class StickController extends ChangeNotifier {
     await _refresh();
   });
 
+  /// Stores what a successful Play query found. Never call it after a failed
+  /// query: the stored result (and its 7-day grace) must stay.
+  Future<void> recordOwned(OwnedPurchases owned) => _run(() async {
+    final e = fromOwned(owned, _clock());
+    await _repo.setFlags(
+      (await _repo.flags()).copyWith(
+        proSource: e.source,
+        proCheckedAt: e.checkedAt,
+      ),
+    );
+    await _refresh();
+  });
+
+  /// Chooses which habit stays usable without Pro. Ignored for an unknown or
+  /// archived id.
+  Future<void> setFreeHabit(int id) => _run(() async {
+    if (!_habits.any((h) => h.id == id && !h.archived)) return;
+    await _repo.setFlags((await _repo.flags()).copyWith(freeHabitId: id));
+    await _refresh();
+  });
+
   Future<void> createHabit({
     required String name,
     String? tiny,
@@ -274,7 +319,7 @@ class StickController extends ChangeNotifier {
   Future<void> checkIn() => _run(() async {
     final s = snapshot;
     final h = home;
-    if (s == null || h == null) return;
+    if (s == null || h == null || !canCheckIn(s.habit.id)) return;
     await _repo.checkIn(
       s.habit.id,
       _today,

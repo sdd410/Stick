@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:stick/controller/stick_controller.dart';
 import 'package:stick/data/database.dart' as db_;
 import 'package:stick/data/repository.dart';
+import 'package:stick/domain/entitlement.dart';
 import 'package:stick/domain/models.dart';
 import 'package:stick/domain/onboarding.dart';
 import 'package:stick/services/clip_files.dart';
@@ -41,7 +42,12 @@ void main() {
     repo = StickRepository(db);
     sink = CountingSink();
     now = DateTime(2026, 11, 20, 12);
-    c = StickController(repo: repo, clock: () => now, reminders: sink);
+    c = StickController(
+      repo: repo,
+      clock: () => now,
+      reminders: sink,
+      allPro: true,
+    );
   });
   tearDown(() => db.close());
 
@@ -264,7 +270,12 @@ void main() {
     await setup();
     expect(c.needsSetup, isFalse);
     expect(c.home!.dayNumber, 1);
-    c = StickController(repo: repo, clock: () => now, reminders: sink);
+    c = StickController(
+      repo: repo,
+      clock: () => now,
+      reminders: sink,
+      allPro: true,
+    );
     await c.open();
     expect(c.snapshot!.habit.name, 'Walk');
     expect(c.loaded, isTrue);
@@ -391,6 +402,89 @@ void main() {
       await c.freshStart(keepClips: false);
       // keepClips kept the row, so the second wipe deletes it and the file.
       expect(f.existsSync(), isFalse);
+    });
+  });
+
+  group('Pro access', () {
+    late StickController pc;
+    setUp(() {
+      pc = StickController(
+        repo: repo,
+        clock: () => now,
+        reminders: sink,
+        allPro: false,
+      );
+    });
+
+    Future<void> two() async {
+      await pc.open();
+      await pc.createHabit(name: 'Walk', why: 'a', reminderMinutes: 1140);
+      now = now.add(const Duration(days: 1));
+      await pc.createHabit(name: 'Read', why: 'b', reminderMinutes: 1200);
+    }
+
+    test('recordOwned with nothing after Pro makes extra habits read-only and '
+        'stops their reminders', () async {
+      await two();
+      await pc.recordOwned(const OwnedPurchases(lifetime: true));
+      expect(pc.entitlement.source, ProSource.lifetime);
+      expect(pc.usableHabitIds.length, 2);
+      expect(sink.last.length, 2);
+
+      await pc.recordOwned(const OwnedPurchases());
+      expect(pc.entitlement.isPro, isFalse);
+      final first = pc.habits.first.id;
+      expect(pc.usableHabitIds, {first});
+      expect(pc.canCheckIn(first), isTrue);
+      expect(pc.canCheckIn(pc.habits.last.id), isFalse);
+      expect(sink.last.map((s) => s.habit.id), [first]);
+    });
+
+    test('a failed query (no recordOwned call) keeps stored Pro', () async {
+      await two();
+      await pc.recordOwned(const OwnedPurchases(lifetime: true));
+      now = now.add(const Duration(days: 30));
+      await pc.open();
+      expect(pc.entitlement.source, ProSource.lifetime);
+      expect(pc.usableHabitIds.length, 2);
+    });
+
+    test('a subscriber is free after 8 days without a check', () async {
+      await two();
+      await pc.recordOwned(const OwnedPurchases(subscription: ProPlan.monthly));
+      now = now.add(const Duration(days: 8));
+      expect(pc.entitlement.isPro, isFalse);
+    });
+
+    test('allPro makes the controller Pro', () async {
+      final t = StickController(
+        repo: repo,
+        clock: () => now,
+        reminders: sink,
+        allPro: true,
+      );
+      await t.open();
+      expect(t.entitlement.source, ProSource.tester);
+    });
+
+    test('checkIn on a read-only habit does nothing', () async {
+      await two();
+      await pc.recordOwned(const OwnedPurchases());
+      final other = pc.habits.last.id;
+      await pc.selectHabit(other);
+      expect(pc.selectedHabitId, other);
+      final before = pc.snapshot!.currentCheckIns.length;
+      await pc.checkIn();
+      expect(pc.snapshot!.currentCheckIns.length, before);
+    });
+
+    test('setFreeHabit moves the usable habit', () async {
+      await two();
+      await pc.recordOwned(const OwnedPurchases());
+      final last = pc.habits.last.id;
+      await pc.setFreeHabit(last);
+      expect(pc.usableHabitIds, {last});
+      expect(sink.last.map((s) => s.habit.id), [last]);
     });
   });
 }
