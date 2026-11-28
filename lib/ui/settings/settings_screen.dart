@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../../app.dart' show openPro;
 import '../../controller/stick_controller.dart';
 import '../../controller/stick_scope.dart';
 import '../../domain/battery_tip.dart';
+import '../../domain/entitlement.dart';
 import '../../domain/models.dart';
 import '../../services/contact.dart';
 import '../../services/device_info.dart';
@@ -35,6 +37,14 @@ class SettingsScreen extends StatefulWidget {
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
+
+String _proLine(Entitlement e) => switch (e.source) {
+  null => 'More habits, home-screen widget, history heat map',
+  ProSource.tester => 'Testing build: everything is unlocked.',
+  ProSource.monthly => 'You have Pro (Monthly)',
+  ProSource.yearly => 'You have Pro (Yearly)',
+  ProSource.lifetime => 'You have Pro (Lifetime)',
+};
 
 class _SettingsScreenState extends State<SettingsScreen> {
   String? _tip;
@@ -179,6 +189,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
           bottom: 24 + MediaQuery.paddingOf(context).bottom,
         ),
         children: [
+          ListTile(
+            title: const Text('Stick Pro'),
+            subtitle: Text(_proLine(c.entitlement)),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => openPro(context),
+          ),
           ListTile(
             title: const Text('Edit habit'),
             subtitle: Text(h.name),

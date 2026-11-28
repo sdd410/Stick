@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
 import 'app.dart';
+import 'controller/pro_scope.dart';
 import 'controller/stick_controller.dart';
 import 'controller/stick_scope.dart';
 import 'services/clip_files.dart';
 import 'services/clip_recorder.dart';
+import 'services/pro_service.dart';
 import 'services/splash_gate.dart';
 import 'ui/replay/clip_player.dart';
 
@@ -20,7 +22,12 @@ class StickLifecycle extends StatefulWidget {
     this.playerFactory = videoPlayerClipPlayer,
     this.ready,
     this.splash,
+    this.pro,
   });
+
+  /// Checks Play on resume and backs the Pro screen. Null leaves Pro out
+  /// (tests that do not care about it).
+  final ProService? pro;
 
   /// See [StickApp.splash].
   final SplashGate? splash;
@@ -72,20 +79,25 @@ class _StickLifecycleState extends State<StickLifecycle>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      widget.controller.open().catchError(
-        (Object e) => debugPrint('open on resume failed: $e'),
-      );
+      widget.controller
+          .open()
+          .then((_) => widget.pro?.refresh())
+          .catchError((Object e) => debugPrint('open on resume failed: $e'));
     }
   }
 
   @override
-  Widget build(BuildContext context) => StickScope(
-    controller: widget.controller,
-    child: StickApp(
+  Widget build(BuildContext context) {
+    final app = StickApp(
       recorder: widget.recorder,
       files: widget.files,
       showIntro: true,
       splash: widget.splash,
-    ),
-  );
+    );
+    final pro = widget.pro;
+    return StickScope(
+      controller: widget.controller,
+      child: pro == null ? app : ProScope(service: pro, child: app),
+    );
+  }
 }

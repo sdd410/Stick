@@ -118,6 +118,13 @@ void main() {
     await t.pumpAndSettle();
   }
 
+  testWidgets('Settings shows Stick Pro at the top', (t) async {
+    await seed(t);
+    await pump(t);
+    final tiles = t.widgetList<ListTile>(find.byType(ListTile)).toList();
+    expect((tiles.first.title as Text).data, 'Stick Pro');
+  });
+
   testWidgets('list keeps clear of the navigation bar inset', (t) async {
     t.view.devicePixelRatio = 1;
     t.view.padding = const FakeViewPadding(bottom: 40);
@@ -186,6 +193,8 @@ void main() {
     await pump(t, manufacturer: 'Xiaomi');
     await settle(t);
     await t.scrollUntilVisible(find.text('Open settings'), 200);
+    await t.ensureVisible(find.text('Open settings'));
+    await t.pump();
     await t.tap(find.text('Open settings'));
     await t.pump();
     expect(log, ['open settings']);
@@ -203,6 +212,8 @@ void main() {
     await seed(t);
     await pump(t);
     await t.scrollUntilVisible(find.text('Reset'), 200);
+    await t.ensureVisible(find.text('Reset'));
+    await t.pump();
     await t.tap(find.text('Reset'));
     await t.pumpAndSettle();
     expect(
@@ -213,6 +224,8 @@ void main() {
     await t.pumpAndSettle();
     expect(c.home!.attemptNumber, 1);
 
+    await t.ensureVisible(find.text('Reset'));
+    await t.pump();
     await t.tap(find.text('Reset'));
     await t.pumpAndSettle();
     await t.tap(find.text('Start new attempt'));
@@ -224,6 +237,8 @@ void main() {
     await seed(t, withClip: true);
     await pump(t);
     await t.scrollUntilVisible(find.text('Fresh start'), 200);
+    await t.ensureVisible(find.text('Fresh start'));
+    await t.pump();
     await t.tap(find.text('Fresh start'));
     await t.pumpAndSettle();
     expect(log, ['replay Day 1 you said this. Still switching?']);
@@ -240,6 +255,8 @@ void main() {
     await seed(t, withClip: true);
     await pump(t);
     await t.scrollUntilVisible(find.text('Fresh start'), 200);
+    await t.ensureVisible(find.text('Fresh start'));
+    await t.pump();
     await t.tap(find.text('Fresh start'));
     await t.pumpAndSettle();
     await t.tap(find.text('Yes, start fresh'));
@@ -255,6 +272,8 @@ void main() {
     await seed(t, withClip: true);
     await pump(t);
     await t.scrollUntilVisible(find.text('Fresh start'), 200);
+    await t.ensureVisible(find.text('Fresh start'));
+    await t.pump();
     await t.tap(find.text('Fresh start'));
     await t.pumpAndSettle();
     await t.tap(find.text('Yes, start fresh'));
@@ -269,6 +288,8 @@ void main() {
     await seed(t);
     await pump(t);
     await t.scrollUntilVisible(find.text('Fresh start'), 200);
+    await t.ensureVisible(find.text('Fresh start'));
+    await t.pump();
     await t.tap(find.text('Fresh start'));
     await t.pumpAndSettle();
     expect(log, isEmpty);

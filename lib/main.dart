@@ -8,9 +8,12 @@ import 'lifecycle.dart';
 import 'controller/stick_controller.dart';
 import 'data/database.dart';
 import 'data/repository.dart';
+import 'domain/entitlement.dart';
 import 'services/clip_files.dart';
 import 'services/clip_recorder.dart';
 import 'services/notification_service.dart';
+import 'services/pro_service.dart';
+import 'services/purchase_store.dart';
 import 'services/splash_gate.dart';
 
 Future<void> main() async {
@@ -35,6 +38,17 @@ Future<void> main() async {
     reminders: notifications,
     clipFiles: files,
   );
+  final pro = ProService(
+    store: PlayPurchaseStore(
+      // Play does not say which base plan a subscription is on.
+      subscriptionPlanHint: () => switch (controller.entitlement.source) {
+        ProSource.yearly => ProPlan.yearly,
+        ProSource.monthly => ProPlan.monthly,
+        _ => null,
+      },
+    ),
+    controller: controller,
+  );
   // Show the first frame right away and load behind the logo intro, so the
   // system splash does not wait for the database and the reminders.
   final ready = () async {
@@ -51,6 +65,12 @@ Future<void> main() async {
     } catch (e) {
       // The app shows a retry screen (controller.loadError).
       debugPrint('initial open failed: $e');
+      return;
+    }
+    try {
+      await pro.refresh();
+    } catch (e) {
+      debugPrint('Pro check failed: $e');
     }
   }();
   runApp(
@@ -61,6 +81,7 @@ Future<void> main() async {
       launchPayload: notifications.launchPayload,
       ready: ready,
       splash: splash,
+      pro: pro,
     ),
   );
 }

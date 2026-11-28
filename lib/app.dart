@@ -11,6 +11,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'services/clip_recorder.dart';
 import 'domain/models.dart';
 import 'domain/replay_rules.dart';
+import 'domain/tiers.dart';
 import 'theme.dart';
 import 'ui/replay/clip_list_screen.dart';
 import 'ui/replay/clip_player.dart';
@@ -18,6 +19,7 @@ import 'ui/replay/replay_screen.dart';
 import 'ui/contact/talk_screen.dart';
 import 'ui/home/home_screen.dart';
 import 'ui/intro/logo_intro.dart';
+import 'ui/pro/pro_screen.dart';
 import 'ui/progress/progress_screen.dart';
 import 'ui/record/record_screen.dart';
 import 'ui/settings/battery_tip_card.dart';
@@ -57,6 +59,13 @@ void openTalkToDeveloper(BuildContext context) {
   Navigator.of(context)
       .push<void>(MaterialPageRoute(builder: (_) => const TalkScreen()));
 }
+
+/// Opens the Pro screen, with [highlight] in bold when a locked feature
+/// opened it. Needs a ProScope above the navigator.
+Future<void> openPro(BuildContext context, {Feature? highlight}) =>
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => ProScreen(highlight: highlight)),
+    );
 
 /// Lets a notification tap open screens without a BuildContext.
 final navigatorKey = GlobalKey<NavigatorState>();
