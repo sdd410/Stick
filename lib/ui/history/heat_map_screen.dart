@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../controller/stick_scope.dart';
@@ -10,54 +12,55 @@ const _months = [
   'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec', //
 ];
 
-const double _cell = 18;
-const double _gap = 3;
-
 String _month(DayKey d) => _months[int.parse(d.split('-')[1]) - 1];
 
 String _shortDate(DayKey d) => '${int.parse(d.split('-')[2])} ${_month(d)}';
 
-/// The history grid (Pro): weeks as columns, Monday to Sunday as rows.
+String _plural(int n, String one, String many) => n == 1 ? one : many;
+
+/// The history grid (Pro), like GitHub's contribution graph: the last 16
+/// weeks in big squares by default, or a whole calendar year.
 class HeatMapScreen extends StatefulWidget {
-  const HeatMapScreen({super.key});
+  const HeatMapScreen({super.key, this.habitId});
+
+  /// The habit to open on; null = the selected one.
+  final int? habitId;
 
   @override
   State<HeatMapScreen> createState() => _HeatMapScreenState();
 }
 
 class _HeatMapScreenState extends State<HeatMapScreen> {
-  final _scroll = ScrollController();
-  bool _scrolled = false;
-
   /// The habit shown; null = the selected one.
-  int? _habitId;
+  late int? _habitId = widget.habitId;
 
   /// Shows archived habits in the picker instead of live ones.
   bool _archived = false;
 
+  /// The year shown; null = the last 16 weeks.
+  int? _year;
+
   void _pick({int? habitId, bool? archived}) => setState(() {
     _habitId = habitId;
     if (archived != null) _archived = archived;
-    _scrolled = false; // open the new grid on today again
   });
 
-  @override
-  void dispose() {
-    _scroll.dispose();
-    super.dispose();
-  }
-
-  void _show(HeatCell c) {
+  void _show(HeatCell c, DayKey today) {
     final text = switch (c.kind) {
-      CellKind.showedUp || CellKind.todayDone => 'Showed up',
+      CellKind.showedUp => 'Showed up',
+      CellKind.tiny => 'Tiny version',
       CellKind.missed => 'Missed',
       CellKind.today => 'Today',
-      CellKind.beforeStart => null,
+      CellKind.beforeStart || CellKind.future => null,
     };
     if (text == null) return;
+    final year = c.day.substring(0, 4);
+    final date = year == today.substring(0, 4)
+        ? _shortDate(c.day)
+        : '${_shortDate(c.day)} $year';
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('${_shortDate(c.day)} · $text')));
+      ..showSnackBar(SnackBar(content: Text('$date · $text')));
   }
 
   @override
@@ -83,81 +86,21 @@ class _HeatMapScreenState extends State<HeatMapScreen> {
     }
     final snap = (id == null ? null : c.snapshotOf(id)) ?? c.snapshot;
     if (snap == null) return const Scaffold();
-    final map = computeHeatMap(snap, c.today);
+    final today = c.today;
+    final years = historyYears(snap, today);
+    final year = years.contains(_year) ? _year : null;
+    final grid = year == null
+        ? recentGrid(snap, today)
+        : yearGrid(snap, today, year);
+    final stats = heatStats(snap, today);
     final textTheme = Theme.of(context).textTheme;
-
-    if (!_scrolled) {
-      _scrolled = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (_scroll.hasClients) {
-          _scroll.jumpTo(_scroll.position.maxScrollExtent);
-        }
-      });
-    }
-
-    final columns = <Widget>[];
-    final labels = <Widget>[];
-    String? lastMonth;
-    for (final week in map.weeks) {
-      final monday = week.first!.day;
-      final month = _month(monday);
-      final newMonth = month != lastMonth;
-      lastMonth = month;
-      final startsAttempt = week.any(
-        (cell) => cell != null && map.attemptStarts.contains(cell.day),
-      );
-      final divider = startsAttempt
-          ? Container(
-              width: 1,
-              height: 7 * (_cell + _gap),
-              margin: const EdgeInsets.only(right: _gap),
-              color: StickColors.muted,
-            )
-          : null;
-      labels.add(
-        SizedBox(
-          width: _cell + _gap + (divider == null ? 0 : 1 + _gap),
-          height: 20,
-          child: newMonth
-              ? OverflowBox(
-                  alignment: Alignment.centerLeft,
-                  maxWidth: 40,
-                  child: Text(
-                    month,
-                    style: textTheme.bodySmall?.copyWith(
-                      color: StickColors.muted,
-                    ),
-                  ),
-                )
-              : null,
-        ),
-      );
-      columns.add(
-        Row(
-          children: [
-            ?divider,
-            Padding(
-              padding: const EdgeInsets.only(right: _gap),
-              child: Column(
-                children: [
-                  for (final cell in week)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: _gap),
-                      child: _Cell(cell, onTap: _show),
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      );
-    }
+    final muted = textTheme.bodySmall?.copyWith(color: StickColors.muted);
 
     return Scaffold(
       appBar: AppBar(title: const Text('History')),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
           children: [
             if (known.length > 1) ...[
               Wrap(
@@ -179,48 +122,85 @@ class _HeatMapScreenState extends State<HeatMapScreen> {
                     ),
                 ],
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
+            ] else ...[
+              Text(
+                '${snap.habit.emoji} ${snap.habit.name}',
+                style: textTheme.titleSmall?.copyWith(
+                  color: StickColors.chipText,
+                ),
+              ),
+              const SizedBox(height: 8),
             ],
-            Text(
-              '${snap.habit.emoji} ${snap.habit.name} · ${map.checkIns} '
-              'check-ins · best run ${map.bestRun} days',
-              style: textTheme.titleMedium,
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                ChoiceChip(
+                  key: const ValueKey('range-recent'),
+                  label: const Text('Last 16 weeks'),
+                  selected: year == null,
+                  visualDensity: VisualDensity.compact,
+                  onSelected: (_) => setState(() => _year = null),
+                ),
+                for (final y in years)
+                  ChoiceChip(
+                    key: ValueKey('range-$y'),
+                    label: Text('$y'),
+                    selected: year == y,
+                    visualDensity: VisualDensity.compact,
+                    onSelected: (_) => setState(() => _year = y),
+                  ),
+              ],
             ),
             const SizedBox(height: 16),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Column(
-                  key: const ValueKey('weekday-letters'),
-                  children: [
-                    const SizedBox(height: 20, width: 20),
-                    for (final l in const ['M', 'T', 'W', 'T', 'F', 'S', 'S'])
-                      SizedBox(
-                        width: 20,
-                        height: _cell + _gap,
-                        child: Text(
-                          l,
-                          style: textTheme.bodySmall?.copyWith(
-                            color: StickColors.muted,
-                          ),
-                        ),
-                      ),
-                  ],
+            Text(
+              '${stats.checkIns} '
+              '${_plural(stats.checkIns, 'check-in', 'check-ins')}',
+              style: textTheme.headlineSmall,
+            ),
+            const SizedBox(height: 2),
+            Text(
+              'best run ${stats.bestRun} '
+              '${_plural(stats.bestRun, 'day', 'days')} · '
+              'started ${_shortDate(stats.startDay)}',
+              style: textTheme.bodyMedium?.copyWith(color: StickColors.muted),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: StickColors.card,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: LayoutBuilder(
+                builder: (_, box) => _Grid(
+                  grid: grid,
+                  width: box.maxWidth,
+                  big: year == null,
+                  labelStyle: muted,
+                  onTap: (cell) => _show(cell, today),
                 ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            _Legend(style: muted),
+            const SizedBox(height: 12),
+            Row(
+              children: [
                 Expanded(
-                  child: SingleChildScrollView(
-                    controller: _scroll,
-                    scrollDirection: Axis.horizontal,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(children: labels),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: columns,
-                        ),
-                      ],
-                    ),
+                  child: _Stat(
+                    value: '${stats.currentRun}',
+                    label: 'current run',
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _Stat(
+                    value: stats.percentSinceStart == null
+                        ? '–'
+                        : '${stats.percentSinceStart}%',
+                    label: 'since you started',
                   ),
                 ),
               ],
@@ -232,33 +212,245 @@ class _HeatMapScreenState extends State<HeatMapScreen> {
   }
 }
 
+/// The weeks as columns, sized to fill [width] with no scrolling.
+class _Grid extends StatelessWidget {
+  const _Grid({
+    required this.grid,
+    required this.width,
+    required this.big,
+    required this.labelStyle,
+    required this.onTap,
+  });
+
+  final HeatGrid grid;
+  final double width;
+
+  /// Big squares with weekday letters (16 weeks) or small ones (a year).
+  final bool big;
+  final TextStyle? labelStyle;
+  final void Function(HeatCell) onTap;
+
+  static const _lettersWidth = 16.0;
+  static const _monthsHeight = 16.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final weeks = grid.weeks;
+    final gap = big ? 3.0 : 1.5;
+    // A fresh start's divider goes before the column it began in (never
+    // before the first one).
+    final divided = <int>{
+      for (var i = 1; i < weeks.length; i++)
+        if (weeks[i].any(
+          (c) => c != null && grid.attemptStarts.contains(c.day),
+        ))
+          i,
+    };
+    final dividerWidth = 1 + gap;
+    final available =
+        width - (big ? _lettersWidth : 0) - divided.length * dividerWidth;
+    final step = math.min(big ? 30.0 : 12.0, available / weeks.length);
+    final cell = step - gap;
+    final radius = big ? 3.0 : 1.0;
+
+    // Column x positions, for the month labels.
+    final xs = <double>[];
+    var x = 0.0;
+    for (var i = 0; i < weeks.length; i++) {
+      if (divided.contains(i)) x += dividerWidth;
+      xs.add(x);
+      x += step;
+    }
+
+    final labels = <Widget>[];
+    var lastLabelX = double.negativeInfinity;
+    for (var i = 0; i < weeks.length; i++) {
+      final days = weeks[i].whereType<HeatCell>();
+      final first = days.where((d) => d.day.endsWith('-01')).firstOrNull;
+      final label = first ?? (i == 0 && big ? days.firstOrNull : null);
+      if (label == null || xs[i] - lastLabelX < 24) continue;
+      lastLabelX = xs[i];
+      labels.add(
+        Positioned(
+          left: xs[i],
+          top: 0,
+          child: Text(_month(label.day), style: labelStyle),
+        ),
+      );
+    }
+
+    final columns = <Widget>[
+      for (var i = 0; i < weeks.length; i++) ...[
+        if (divided.contains(i))
+          Container(
+            key: const ValueKey('attempt-divider'),
+            width: 1,
+            height: 7 * step - gap,
+            margin: EdgeInsets.only(right: gap),
+            color: StickColors.muted,
+          ),
+        Padding(
+          padding: EdgeInsets.only(right: gap),
+          child: Column(
+            children: [
+              for (var r = 0; r < 7; r++)
+                Padding(
+                  padding: EdgeInsets.only(bottom: r == 6 ? 0 : gap),
+                  child: _Cell(
+                    weeks[i][r],
+                    size: cell,
+                    radius: radius,
+                    onTap: onTap,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    ];
+
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          height: _monthsHeight,
+          width: x,
+          child: Stack(clipBehavior: Clip.none, children: labels),
+        ),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: columns),
+      ],
+    );
+    if (!big) return body;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: _lettersWidth,
+          child: Column(
+            key: const ValueKey('weekday-letters'),
+            children: [
+              const SizedBox(height: _monthsHeight),
+              for (final l in const ['M', 'T', 'W', 'T', 'F', 'S', 'S'])
+                SizedBox(
+                  height: step,
+                  child: Align(
+                    alignment: Alignment.topLeft,
+                    child: SizedBox(
+                      height: cell,
+                      child: Center(child: Text(l, style: labelStyle)),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        body,
+      ],
+    );
+  }
+}
+
 class _Cell extends StatelessWidget {
-  const _Cell(this.cell, {required this.onTap});
+  const _Cell(
+    this.cell, {
+    required this.size,
+    required this.radius,
+    required this.onTap,
+  });
 
   final HeatCell? cell;
+  final double size;
+  final double radius;
   final void Function(HeatCell) onTap;
 
   @override
   Widget build(BuildContext context) {
     final c = cell;
-    if (c == null) return const SizedBox(width: _cell, height: _cell);
-    final (Color? fill, Color? border) = switch (c.kind) {
-      CellKind.showedUp || CellKind.todayDone => (StickColors.lime, null),
-      CellKind.missed => (StickColors.missed, null),
-      CellKind.beforeStart => (null, StickColors.missed),
-      CellKind.today => (null, StickColors.lime),
+    if (c == null) return SizedBox(width: size, height: size);
+    final Color? fill = switch (c.kind) {
+      CellKind.showedUp => StickColors.lime,
+      CellKind.tiny => StickColors.tiny,
+      CellKind.missed => StickColors.missed,
+      CellKind.beforeStart => StickColors.notStarted,
+      CellKind.future => StickColors.future,
+      CellKind.today => null,
     };
     return GestureDetector(
       key: ValueKey('cell-${c.day}'),
+      behavior: HitTestBehavior.opaque,
       onTap: () => onTap(c),
       child: Container(
-        width: _cell,
-        height: _cell,
+        width: size,
+        height: size,
         decoration: BoxDecoration(
           color: fill,
-          borderRadius: BorderRadius.circular(4),
-          border: border == null ? null : Border.all(color: border),
+          borderRadius: BorderRadius.circular(radius),
+          border: c.kind == CellKind.today
+              ? Border.all(color: StickColors.lime, width: 1.5)
+              : null,
         ),
+      ),
+    );
+  }
+}
+
+class _Legend extends StatelessWidget {
+  const _Legend({required this.style});
+
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget swatch(Color c) => Container(
+      width: 10,
+      height: 10,
+      margin: const EdgeInsets.only(left: 5, right: 10),
+      decoration: BoxDecoration(
+        color: c,
+        borderRadius: BorderRadius.circular(2),
+      ),
+    );
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.end,
+      children: [
+        Text('Missed', style: style),
+        swatch(StickColors.missed),
+        Text('Tiny', style: style),
+        swatch(StickColors.tiny),
+        Text('Showed up', style: style),
+        swatch(StickColors.lime),
+      ],
+    );
+  }
+}
+
+class _Stat extends StatelessWidget {
+  const _Stat({required this.value, required this.label});
+
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: StickColors.card,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            value,
+            style: textTheme.headlineSmall?.copyWith(color: StickColors.lime),
+          ),
+          Text(
+            label,
+            style: textTheme.bodySmall?.copyWith(color: StickColors.muted),
+          ),
+        ],
       ),
     );
   }
