@@ -10,7 +10,7 @@ import '../../domain/models.dart' hide Clip;
 import '../../domain/onboarding.dart';
 import '../../domain/week_strip.dart';
 import '../../theme.dart';
-import '../celebration/day4_screen.dart';
+import '../celebration/wall_screen.dart';
 import 'home_big_number.dart';
 import 'home_road.dart';
 import 'slide_to_check_in.dart';
@@ -44,7 +44,7 @@ class HomeScreen extends StatefulWidget {
   final VoidCallback? onPlayReplay;
 
   /// Opens the 2-minute tiny-version timer. Home passes its own check-in,
-  /// so finishing the timer plays the check-in moment and opens Day 4.
+  /// so finishing the timer plays the check-in moment and opens the wall screen.
   final void Function(Future<void> Function() checkIn)? onOpenTimer;
 
   @override
@@ -57,8 +57,8 @@ class _HomeScreenState extends State<HomeScreen>
   bool _busy = false;
   // The weekly replay opens at most once per screen.
   bool _weeklyHandled = false;
-  // Day 4 screen is open or about to be; blocks a second push.
-  bool _day4Open = false;
+  // The wall screen is open or about to be; blocks a second push.
+  bool _wallOpen = false;
 
   /// Drives the flood and the timing of its haptics.
   late final AnimationController _moment = AnimationController(
@@ -67,7 +67,7 @@ class _HomeScreenState extends State<HomeScreen>
   );
   bool _secondHeavyDue = false;
   bool _fullTapDue = false;
-  bool _day4Taps = false;
+  bool _wallTaps = false;
 
   /// The days shown inside the flood: before and after the check-in.
   int _fromDay = 0;
@@ -77,7 +77,7 @@ class _HomeScreenState extends State<HomeScreen>
   int _tip = 0;
 
   /// The day-4 screen opens when the moment finishes.
-  bool _day4Pending = false;
+  bool _wallPending = false;
 
   @override
   void initState() {
@@ -85,11 +85,11 @@ class _HomeScreenState extends State<HomeScreen>
     _moment
       ..addListener(() {
         final v = _moment.value;
-        // A soft tap when the lime is full; on day 4 two strong taps there.
+        // A soft tap when the lime is full; at the wall two strong taps there.
         if (_fullTapDue && (v >= _floodFull || _moment.isCompleted)) {
           _fullTapDue = false;
           HapticFeedback.lightImpact();
-          if (_day4Taps) {
+          if (_wallTaps) {
             HapticFeedback.heavyImpact();
             _secondHeavyDue = true;
           }
@@ -101,9 +101,9 @@ class _HomeScreenState extends State<HomeScreen>
         }
       })
       ..addStatusListener((status) {
-        if (status == AnimationStatus.completed && _day4Pending) {
-          _day4Pending = false;
-          _openDay4();
+        if (status == AnimationStatus.completed && _wallPending) {
+          _wallPending = false;
+          _openWall();
         }
       });
   }
@@ -137,12 +137,12 @@ class _HomeScreenState extends State<HomeScreen>
     final from = c.home?.dayNumber ?? 0;
     await c.checkIn();
     if (!mounted) return;
-    final day4 = c.home?.showDay4 == true && !_day4Open;
+    final wall = c.home?.showWall == true && !_wallOpen;
     _fromDay = from;
     _toDay = c.home?.dayNumber ?? from + 1;
     _fullTapDue = true;
-    _day4Taps = day4;
-    _day4Pending = day4;
+    _wallTaps = wall;
+    _wallPending = wall;
     _moment.duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : _momentLength;
@@ -150,15 +150,20 @@ class _HomeScreenState extends State<HomeScreen>
     _moment.forward(from: 0);
   }
 
-  Future<void> _openDay4() async {
+  Future<void> _openWall() async {
     final c = StickScope.of(context);
-    if (!mounted || _day4Open || c.home?.showDay4 != true) return;
-    _day4Open = true;
+    final home = c.home;
+    if (!mounted || _wallOpen || home == null || !home.showWall) return;
+    _wallOpen = true;
     try {
-      await Navigator.of(context)
-          .push<void>(MaterialPageRoute(builder: (_) => const Day4Screen()));
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) =>
+              WallScreen(quitTarget: home.quitTarget, known: home.wallKnown),
+        ),
+      );
     } finally {
-      _day4Open = false;
+      _wallOpen = false;
     }
   }
 

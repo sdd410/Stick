@@ -14,6 +14,7 @@ import 'package:stick/domain/day_clock.dart';
 import 'package:stick/domain/onboarding.dart';
 import 'package:stick/domain/week_strip.dart';
 import 'package:stick/theme.dart';
+import 'package:stick/ui/celebration/wall_screen.dart';
 import 'package:stick/ui/home/home_big_number.dart';
 import 'package:stick/ui/home/home_screen.dart';
 import 'package:stick/ui/home/slide_to_check_in.dart';
@@ -35,7 +36,7 @@ class FakeController extends StickController {
 
   /// When true, a check-in moves to the next day like the real controller.
   bool advance = false;
-  bool day4Next = false;
+  bool wallNext = false;
   int pickUps = 0;
   Completer<void>? gate;
 
@@ -54,7 +55,7 @@ class FakeController extends StickController {
       _home = _home.copyWith(
         dayNumber: _home.dayNumber + 1,
         checkedInToday: true,
-        showDay4: day4Next,
+        showWall: wallNext,
       );
       notifyListeners();
     }
@@ -84,7 +85,8 @@ HomeState state({
   rescue: rescue,
   quitTarget: 5,
   lastQuitDay: lastQuitDay,
-  showDay4: false,
+  showWall: false,
+  wallKnown: false,
   weeklyReplayDue: false,
   clipPrompt: clipPrompt,
   firstMissToRecord: null,
@@ -499,7 +501,7 @@ void main() {
       expect(find.byKey(const Key('check-in-flood')), findsNothing);
     });
 
-    testWidgets('reaching day 4 plays two heavy taps before the screen', (
+    testWidgets('reaching the wall plays two heavy taps before the screen', (
       t,
     ) async {
       final haptics = <String>[];
@@ -524,7 +526,7 @@ void main() {
         sn: slideSnap(),
         before: (c) => c
           ..advance = true
-          ..day4Next = true,
+          ..wallNext = true,
       );
       await slideToCheckIn(t);
       await t.pumpAndSettle();
@@ -533,7 +535,51 @@ void main() {
         hasLength(2),
       );
       expect(haptics, contains('HapticFeedbackType.lightImpact'));
-      expect(find.byType(HomeScreen), findsNothing); // Day 4 screen on top
+      expect(find.byType(HomeScreen), findsNothing); // wall screen on top
+    });
+
+    testWidgets('a quiz day of 7 celebrates on day 8, not day 4', (t) async {
+      var now = DateTime(2026, 11, 20, 12);
+      final c = StickController(
+        repo: StickRepository(db),
+        clock: () => now,
+        reminders: NoopReminderSink(),
+      );
+      await t.runAsync(() async {
+        await c.createHabit(
+          name: 'Walk',
+          why: 'x',
+          reminderMinutes: 1140,
+          quizQuitDay: QuitDayAnswer.weekOrTwo,
+        );
+        await c.markTipsSeen();
+      });
+      await t.pumpWidget(
+        StickScope(
+          controller: c,
+          child: MaterialApp(theme: stickTheme(), home: const HomeScreen()),
+        ),
+      );
+      Future<void> slide() async {
+        await t.runAsync(() async {
+          await slideToCheckIn(t);
+          await Future<void>.delayed(const Duration(milliseconds: 300));
+        });
+        await t.pumpAndSettle();
+      }
+
+      for (var i = 1; i <= 7; i++) {
+        expect(c.home!.quitTarget, 7);
+        await slide();
+        if (i < 7) {
+          expect(find.byType(WallScreen), findsNothing, reason: 'check-in $i');
+          now = DateTime(2026, 11, 20 + i, 12);
+          await t.runAsync(c.open);
+          await t.pumpAndSettle();
+        }
+      }
+      expect(find.byType(WallScreen), findsOneWidget);
+      expect(find.text('Day 8.'), findsOneWidget);
     });
 
     testWidgets('rescue shows the timer chip, wired', (t) async {

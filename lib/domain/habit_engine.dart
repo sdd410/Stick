@@ -1,3 +1,4 @@
+import 'onboarding.dart';
 import 'day_clock.dart';
 import 'models.dart';
 
@@ -50,8 +51,12 @@ HomeState computeHomeState({
     rescue: rescue,
     quitTarget: attempt.quitTarget,
     lastQuitDay: previous?.firstMissDay,
-    // Until the "past your wall" moment replaces it: once per attempt.
-    showDay4: !attempt.wallCelebrated && dayNumber >= 4,
+    // Once per attempt: the check-in that reaches quit target + 1.
+    showWall: !attempt.wallCelebrated && dayNumber >= attempt.quitTarget + 1,
+    wallKnown: attempt.number == 1
+        ? habit.quizQuitDay != null &&
+              habit.quizQuitDay != QuitDayAnswer.notSure
+        : previous != null,
     weeklyReplayDue:
         clips.isNotEmpty &&
         dayNumber % 7 == 0 &&

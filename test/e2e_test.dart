@@ -145,8 +145,9 @@ void main() {
     expect(find.text('Just do this. Get to day 4.'), findsOneWidget);
     await checkIn(t);
 
-    // The Day 4 screen opens once.
-    expect(find.text('Day 4. You made it past the drop-off.'), findsOneWidget);
+    // The wall screen opens once (day 3 is the generic wall here).
+    expect(find.text('Day 4.'), findsOneWidget);
+    expect(find.text('Most people quit by day 3.'), findsOneWidget);
     await t.tap(find.text('Keep going'));
     await t.pumpAndSettle();
     expect(find.text('Attempt 1 · Day 4'), findsOneWidget);
@@ -188,17 +189,22 @@ void main() {
     await checkIn(t);
     await goTo(t, DateTime(2026, 11, 26, 12));
     await checkIn(t);
-    // The moment is once per attempt, so attempt 2 gets it again.
-    expect(find.text('Day 4. You made it past the drop-off.'), findsOneWidget);
-    await t.tap(find.text('Keep going'));
-    await t.pumpAndSettle();
-    expect(find.text('Day 4. You made it past the drop-off.'), findsNothing);
+    // Attempt 2's wall is its own quit day + 1, so day 4 is not celebrated.
+    expect(find.text('Day 5.'), findsNothing);
     await goTo(t, DateTime(2026, 11, 27, 12));
     expect(
       find.text('Last time you stopped on Day 4. Today is Day 4.'),
       findsOneWidget,
     );
     expect(find.text('Just do this. Get to day 5.'), findsOneWidget);
+
+    // Getting past its own wall (day 5) celebrates with the learned numbers.
+    await checkIn(t);
+    expect(find.text('Day 5.'), findsOneWidget);
+    expect(find.text('Last time you stopped at day 4.'), findsOneWidget);
+    await t.tap(find.text('Keep going'));
+    await t.pumpAndSettle();
+    expect(find.text('Day 5.'), findsNothing);
   });
 
   group('launched by a reminder tap', () {

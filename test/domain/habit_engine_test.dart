@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:stick/domain/day_clock.dart';
 import 'package:stick/domain/habit_engine.dart';
 import 'package:stick/domain/models.dart';
+import 'package:stick/domain/onboarding.dart';
 
 const today = '2026-11-20';
 String d(int offset) => addDays(today, offset);
@@ -179,16 +180,48 @@ void main() {
     expect(s.lastQuitDay, 5);
   });
 
-  test('day 4 celebration once per attempt', () {
-    final a = attempt(startDay: d(-4));
-    final cis = checks([-4, -3]);
-    expect(compute(a: a, checkIns: cis).showDay4, false);
-    final four = checks([-4, -3, -2]);
-    expect(compute(a: a, checkIns: four).showDay4, true);
+  test('the wall shows after the check-in that reaches quit target + 1', () {
+    final a = attempt(startDay: d(-7), quitTarget: 7);
     expect(
-      compute(a: a.copyWith(wallCelebrated: true), checkIns: four).showDay4,
+      compute(a: a, checkIns: checks([-7, -6, -5, -4, -3, -2])).showWall,
       false,
     );
+    final seven = checks([-7, -6, -5, -4, -3, -2, -1]);
+    expect(compute(a: a, checkIns: seven).showWall, true);
+    expect(
+      compute(a: a.copyWith(wallCelebrated: true), checkIns: seven).showWall,
+      false,
+    );
+  });
+
+  test('the wall shows again on a new attempt', () {
+    final prev = attempt(number: 1, firstMissDay: 7, endedDay: d(-20));
+    final a = attempt(number: 2, startDay: d(-7), quitTarget: 7);
+    final s = compute(
+      a: a,
+      previous: prev,
+      checkIns: [
+        for (var o = -7; o <= -1; o++)
+          CheckIn(day: d(o), attempt: 2, tiny: false),
+      ],
+    );
+    expect(s.showWall, true);
+    expect(s.wallKnown, true);
+  });
+
+  test('wallKnown is false for a quiz "don\'t know" on attempt 1 and true '
+      'after a learned miss', () {
+    expect(compute().wallKnown, false); // no quiz
+    expect(
+      compute(h: habit.copyWith(quizQuitDay: QuitDayAnswer.notSure)).wallKnown,
+      false,
+    );
+    expect(
+      compute(h: habit.copyWith(quizQuitDay: QuitDayAnswer.day2)).wallKnown,
+      true,
+    );
+    final prev = attempt(number: 1, firstMissDay: 5, endedDay: d(-20));
+    expect(compute(a: attempt(number: 2), previous: prev).wallKnown, true);
   });
 
   test('weekly replay on day 7 only once and only with clips', () {

@@ -389,7 +389,7 @@ class StickController extends ChangeNotifier {
     await _refresh();
   });
 
-  Future<void> markDay4Seen() => _run(() async {
+  Future<void> markWallSeen() => _run(() async {
     final s = snapshot;
     if (s == null) return;
     await _repo.markWallCelebrated(s.habit.id, s.current.number);

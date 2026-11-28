@@ -151,7 +151,7 @@ void main() {
     await expectBump(setup);
     await expectBump(c.checkIn);
     await expectBump(() => c.setHomeStyle(HomeStyle.road));
-    await expectBump(c.markDay4Seen);
+    await expectBump(c.markWallSeen);
     await expectBump(c.markWeeklyReplaySeen);
     await expectBump(c.resetAttempt);
     await expectBump(c.pickBackUp);

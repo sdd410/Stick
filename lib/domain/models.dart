@@ -374,7 +374,8 @@ class HomeState {
     required this.rescue,
     required this.quitTarget,
     required this.lastQuitDay,
-    required this.showDay4,
+    required this.showWall,
+    required this.wallKnown,
     required this.weeklyReplayDue,
     required this.clipPrompt,
     required this.firstMissToRecord,
@@ -387,7 +388,11 @@ class HomeState {
   final RescueReason rescue;
   final int quitTarget;
   final int? lastQuitDay;
-  final bool showDay4;
+  final bool showWall;
+
+  /// True when the wall is the person's own quit day (a learned miss or a
+  /// quiz answer), false when it falls back to "day 3".
+  final bool wallKnown;
   final bool weeklyReplayDue;
   final bool clipPrompt;
   final int? firstMissToRecord;
@@ -400,7 +405,8 @@ class HomeState {
     RescueReason? rescue,
     int? quitTarget,
     Object? lastQuitDay = _keep,
-    bool? showDay4,
+    bool? showWall,
+    bool? wallKnown,
     bool? weeklyReplayDue,
     bool? clipPrompt,
     Object? firstMissToRecord = _keep,
@@ -414,7 +420,8 @@ class HomeState {
     lastQuitDay: identical(lastQuitDay, _keep)
         ? this.lastQuitDay
         : lastQuitDay as int?,
-    showDay4: showDay4 ?? this.showDay4,
+    showWall: showWall ?? this.showWall,
+    wallKnown: wallKnown ?? this.wallKnown,
     weeklyReplayDue: weeklyReplayDue ?? this.weeklyReplayDue,
     clipPrompt: clipPrompt ?? this.clipPrompt,
     firstMissToRecord: identical(firstMissToRecord, _keep)
@@ -432,7 +439,8 @@ class HomeState {
       other.rescue == rescue &&
       other.quitTarget == quitTarget &&
       other.lastQuitDay == lastQuitDay &&
-      other.showDay4 == showDay4 &&
+      other.showWall == showWall &&
+      other.wallKnown == wallKnown &&
       other.weeklyReplayDue == weeklyReplayDue &&
       other.clipPrompt == clipPrompt &&
       other.firstMissToRecord == firstMissToRecord;
@@ -446,7 +454,8 @@ class HomeState {
     rescue,
     quitTarget,
     lastQuitDay,
-    showDay4,
+    showWall,
+    wallKnown,
     weeklyReplayDue,
     clipPrompt,
     firstMissToRecord,
