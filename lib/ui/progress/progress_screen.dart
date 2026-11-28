@@ -2,12 +2,20 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../app.dart' show openPro;
 import '../../controller/stick_scope.dart';
 import '../../domain/progress.dart';
+import '../../domain/tiers.dart';
 import '../../theme.dart';
+import '../pro/pro_chip.dart';
 
 class ProgressScreen extends StatelessWidget {
-  const ProgressScreen({super.key, this.onOpenReplay, this.onBack});
+  const ProgressScreen({
+    super.key,
+    this.onOpenReplay,
+    this.onOpenHistory,
+    this.onBack,
+  });
 
   /// The bottom button; defaults to closing the screen. As a tab it goes
   /// back to the Home tab.
@@ -16,6 +24,9 @@ class ProgressScreen extends StatelessWidget {
   /// Opens the replay. The "Messages to future you" block shows only when
   /// there are clips and this is set.
   final VoidCallback? onOpenReplay;
+
+  /// Opens the history grid (Pro). Free users get the Pro screen instead.
+  final VoidCallback? onOpenHistory;
 
   @override
   Widget build(BuildContext context) {
@@ -168,6 +179,26 @@ class ProgressScreen extends StatelessWidget {
                 ),
               ),
             ],
+            const SizedBox(height: 12),
+            InkWell(
+              onTap: () => canUse(Feature.history, c.entitlement)
+                  ? onOpenHistory?.call()
+                  : openPro(context, highlight: Feature.history),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Row(
+                  children: [
+                    Text('History', style: textTheme.bodyLarge),
+                    if (!canUse(Feature.history, c.entitlement)) ...[
+                      const SizedBox(width: 8),
+                      const ProChip(),
+                    ],
+                    const Spacer(),
+                    const Icon(Icons.chevron_right, color: StickColors.muted),
+                  ],
+                ),
+              ),
+            ),
             const SizedBox(height: 32),
             FilledButton(
               onPressed: onBack ?? () => Navigator.of(context).maybePop(),

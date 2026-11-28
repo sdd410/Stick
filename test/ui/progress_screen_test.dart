@@ -8,8 +8,15 @@ import 'package:stick/controller/stick_scope.dart';
 import 'package:stick/data/database.dart' as db_;
 import 'package:stick/data/repository.dart';
 import 'package:stick/domain/models.dart';
+import 'package:stick/controller/pro_scope.dart';
+import 'package:stick/domain/entitlement.dart';
+import 'package:stick/services/pro_service.dart';
 import 'package:stick/theme.dart';
+import 'package:stick/ui/pro/pro_chip.dart';
+import 'package:stick/ui/pro/pro_screen.dart';
 import 'package:stick/ui/progress/progress_screen.dart';
+
+import '../support/fake_purchase_store.dart';
 
 class FakeController extends StickController {
   FakeController(db_.StickDatabase db, this._home, this._snap)
@@ -20,6 +27,10 @@ class FakeController extends StickController {
       );
   final HomeState _home;
   final Snapshot _snap;
+  bool isPro = false;
+  @override
+  Entitlement get entitlement =>
+      isPro ? const Entitlement(source: ProSource.lifetime) : Entitlement.free;
   @override
   HomeState? get home => _home;
   @override
@@ -48,6 +59,8 @@ void main() {
     WidgetTester t, {
     List<Clip> clips = const [],
     VoidCallback? onOpenReplay,
+    VoidCallback? onOpenHistory,
+    bool pro = false,
     int day = 2,
     int target = 6,
     String name = 'Walk',
@@ -101,21 +114,29 @@ void main() {
       clipPrompt: false,
       firstMissToRecord: null,
     );
-    final c = FakeController(db, h, snap);
+    final c = FakeController(db, h, snap)..isPro = pro;
+    final svc = ProService(store: FakePurchaseStore(), controller: c);
+    addTearDown(svc.dispose);
     await t.pumpWidget(
       StickScope(
         controller: c,
-        child: MaterialApp(
-          theme: stickTheme(),
-          home: Builder(
-            builder: (ctx) => Scaffold(
-              body: TextButton(
-                onPressed: () => Navigator.of(ctx).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => ProgressScreen(onOpenReplay: onOpenReplay),
+        child: ProScope(
+          service: svc,
+          child: MaterialApp(
+            theme: stickTheme(),
+            home: Builder(
+              builder: (ctx) => Scaffold(
+                body: TextButton(
+                  onPressed: () => Navigator.of(ctx).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => ProgressScreen(
+                        onOpenReplay: onOpenReplay,
+                        onOpenHistory: onOpenHistory,
+                      ),
+                    ),
                   ),
+                  child: const Text('open'),
                 ),
-                child: const Text('open'),
               ),
             ),
           ),
@@ -229,5 +250,26 @@ void main() {
     await pump(t, currentCheckIn: false);
     expect(find.text('0 days'), findsOneWidget);
     expect(t.takeException(), isNull);
+  });
+
+  testWidgets('free users see History with a Pro chip that opens the Pro '
+      'screen', (t) async {
+    await pump(t);
+    await t.ensureVisible(find.text('History'));
+    expect(find.byType(ProChip), findsOneWidget);
+    await t.tap(find.text('History'));
+    await t.pumpAndSettle();
+    expect(find.byType(ProScreen), findsOneWidget);
+  });
+
+  testWidgets('Pro users see History without a chip and it opens history', (
+    t,
+  ) async {
+    var opened = 0;
+    await pump(t, pro: true, onOpenHistory: () => opened++);
+    await t.ensureVisible(find.text('History'));
+    expect(find.byType(ProChip), findsNothing);
+    await t.tap(find.text('History'));
+    expect(opened, 1);
   });
 }

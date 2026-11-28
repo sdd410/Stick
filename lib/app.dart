@@ -20,6 +20,7 @@ import 'ui/contact/talk_screen.dart';
 import 'ui/home/home_screen.dart';
 import 'ui/intro/logo_intro.dart';
 import 'ui/pro/pro_screen.dart';
+import 'ui/history/heat_map_screen.dart';
 import 'ui/progress/progress_screen.dart';
 import 'ui/record/record_screen.dart';
 import 'ui/settings/battery_tip_card.dart';
@@ -271,6 +272,9 @@ class _RootState extends State<_Root> {
       ),
       progress: ProgressScreen(
         onOpenReplay: files == null ? null : replay,
+        onOpenHistory: () => Navigator.of(
+          context,
+        ).push<void>(MaterialPageRoute(builder: (_) => const HeatMapScreen())),
         onBack: () => _tab.value = 0,
       ),
       messages: ClipListScreen(

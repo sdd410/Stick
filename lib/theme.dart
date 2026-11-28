@@ -4,6 +4,7 @@ class StickColors {
   static const bg = Color(0xFF0B0B12);
   static const lime = Color(0xFFC6FF3D);
   static const muted = Color(0xFF6B6B78);
+  static const missed = Color(0xFF2C2C3A);
 }
 
 ThemeData stickTheme() {
