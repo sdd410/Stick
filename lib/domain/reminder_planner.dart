@@ -1,4 +1,5 @@
 import '../data/repository.dart';
+import 'daily_lines.dart';
 import 'day_clock.dart';
 import 'habit_engine.dart';
 import 'models.dart';
@@ -10,6 +11,7 @@ class PlannedReminder {
     required this.title,
     required this.body,
     this.payload,
+    this.line,
   });
 
   final int id;
@@ -19,6 +21,9 @@ class PlannedReminder {
   final String title;
   final String body;
   final String? payload;
+
+  /// A daily motivational line, shown when the notification is expanded.
+  final String? line;
 }
 
 const _firstId = 100;
@@ -57,7 +62,7 @@ List<PlannedReminder> planReminders(
       flags: s.flags,
       today: key,
     );
-    out.add(_reminderFor(_firstId * (slot + 1) + k, at, s, state));
+    out.add(_reminderFor(_firstId * (slot + 1) + k, at, s, state, key));
   }
   return out;
 }
@@ -70,7 +75,13 @@ DateTime _fireTime(DayKey key, int minutes) {
   return DateTime(p[0], p[1], p[2] + extra, minutes ~/ 60, minutes % 60);
 }
 
-PlannedReminder _reminderFor(int id, DateTime at, Snapshot s, HomeState h) {
+PlannedReminder _reminderFor(
+  int id,
+  DateTime at,
+  Snapshot s,
+  HomeState h,
+  DayKey key,
+) {
   final tiny = tinyLine(s.habit);
   final n = h.dayNumber;
   if (h.paused) {
@@ -110,5 +121,6 @@ PlannedReminder _reminderFor(int id, DateTime at, Snapshot s, HomeState h) {
     at: at,
     title: 'Day $n of ${s.habit.name}',
     body: 'Show up today. $tiny',
+    line: dailyLineFor(key),
   );
 }

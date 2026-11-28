@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stick/data/repository.dart';
+import 'package:stick/domain/daily_lines.dart';
 import 'package:stick/domain/day_clock.dart';
 import 'package:stick/domain/habit_engine.dart';
 import 'package:stick/domain/models.dart';
@@ -176,5 +177,37 @@ void main() {
     expect(a.intersection(b), isEmpty);
     expect(a.every((id) => id >= 100 && id < 200), isTrue);
     expect(b.every((id) => id >= 200 && id < 300), isTrue);
+  });
+
+  test('a normal reminder carries the day\'s line', () {
+    final p = planReminders(snap(checkInOffsets: [-3, -2, -1]), morning);
+    expect(p.first.line, dailyLineFor(today));
+    expect(p[1].line, isNull); // tomorrow is paused
+    final q = planReminders(snap(checkInOffsets: [-3, -2, -1, 0]), morning);
+    expect(q.first.line, dailyLineFor(d(1)));
+  });
+
+  test('a reminder before 3 am uses its planned day key', () {
+    final p = planReminders(
+      snap(h: habit(minutes: 60), checkInOffsets: [-3, -2, -1]),
+      morning,
+    );
+    expect(p.first.at, DateTime(2026, 11, 21, 1));
+    expect(p.first.line, dailyLineFor(today));
+  });
+
+  test('the quit-day, paused and message reminders carry no line', () {
+    final quit = planReminders(snap(checkInOffsets: [-2, -1]), morning);
+    expect(quit.first.title, startsWith('Day 3.'));
+    expect(quit.first.line, isNull);
+    final paused = planReminders(snap(checkInOffsets: [-3, -2, -1]), night);
+    expect(paused.first.title, 'Day 4 · paused');
+    expect(paused.first.line, isNull);
+    final msg = planReminders(
+      snap(checkInOffsets: [-3, -2, -1], clips: [clip()]),
+      morning,
+    );
+    expect(msg[1].payload, 'replay');
+    expect(msg[1].line, isNull);
   });
 }

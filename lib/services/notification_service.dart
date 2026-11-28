@@ -15,14 +15,20 @@ class NotificationService implements ReminderSink {
 
   final FlutterLocalNotificationsPlugin _plugin;
 
-  static const _details = NotificationDetails(
-    android: AndroidNotificationDetails(
-      'daily',
-      'Daily reminder',
-      channelDescription: 'Your daily nudge to show up',
-      importance: Importance.defaultImportance,
-    ),
-  );
+  static NotificationDetails _detailsFor(PlannedReminder r) {
+    final line = r.line;
+    return NotificationDetails(
+      android: AndroidNotificationDetails(
+        'daily',
+        'Daily reminder',
+        channelDescription: 'Your daily nudge to show up',
+        importance: Importance.defaultImportance,
+        styleInformation: line == null
+            ? null
+            : BigTextStyleInformation('${r.body}\n$line'),
+      ),
+    );
+  }
 
   /// [onTap] gets the payload of a tapped notification (null for plain ones).
   Future<void> init(void Function(String? payload) onTap) async {
@@ -71,7 +77,7 @@ class NotificationService implements ReminderSink {
       r.at.hour,
       r.at.minute,
     ),
-    notificationDetails: _details,
+    notificationDetails: _detailsFor(r),
     androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
     payload: r.payload,
   );
