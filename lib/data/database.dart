@@ -98,6 +98,8 @@ class Flags extends Table {
   BoolColumn get tipsSeen => boolean().withDefault(const Constant(false))();
   IntColumn get selectedHabitId => integer().nullable()();
   IntColumn get freeHabitId => integer().nullable()();
+  BoolColumn get freeSwitchUsed =>
+      boolean().withDefault(const Constant(false))();
   TextColumn get proSource => textEnum<ProSource>().nullable()();
   DateTimeColumn get proCheckedAt => dateTime().nullable()();
 
@@ -263,6 +265,7 @@ class StickDatabase extends _$StickDatabase {
         newColumns: [
           flags.selectedHabitId,
           flags.freeHabitId,
+          flags.freeSwitchUsed,
           flags.proSource,
           flags.proCheckedAt,
         ],

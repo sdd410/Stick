@@ -153,6 +153,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
   );
 
   Future<void> _archive(StickController c, Habit h) => _guarded(() async {
+    if (!c.canArchive(h.id)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Renew Stick Pro to change your free habit'),
+        ),
+      );
+      return;
+    }
     final ok = await _confirm(
       'Archive ${h.name}?',
       'It leaves Home and its reminders stop. Its history stays, and you '

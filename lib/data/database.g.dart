@@ -2343,6 +2343,21 @@ class $FlagsTable extends Flags with TableInfo<$FlagsTable, Flag> {
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _freeSwitchUsedMeta = const VerificationMeta(
+    'freeSwitchUsed',
+  );
+  @override
+  late final GeneratedColumn<bool> freeSwitchUsed = GeneratedColumn<bool>(
+    'free_switch_used',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("free_switch_used" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   late final GeneratedColumnWithTypeConverter<ProSource?, String> proSource =
       GeneratedColumn<String>(
@@ -2371,6 +2386,7 @@ class $FlagsTable extends Flags with TableInfo<$FlagsTable, Flag> {
     tipsSeen,
     selectedHabitId,
     freeHabitId,
+    freeSwitchUsed,
     proSource,
     proCheckedAt,
   ];
@@ -2410,6 +2426,15 @@ class $FlagsTable extends Flags with TableInfo<$FlagsTable, Flag> {
         freeHabitId.isAcceptableOrUnknown(
           data['free_habit_id']!,
           _freeHabitIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('free_switch_used')) {
+      context.handle(
+        _freeSwitchUsedMeta,
+        freeSwitchUsed.isAcceptableOrUnknown(
+          data['free_switch_used']!,
+          _freeSwitchUsedMeta,
         ),
       );
     }
@@ -2459,6 +2484,10 @@ class $FlagsTable extends Flags with TableInfo<$FlagsTable, Flag> {
         DriftSqlType.int,
         data['${effectivePrefix}free_habit_id'],
       ),
+      freeSwitchUsed: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}free_switch_used'],
+      )!,
       proSource: $FlagsTable.$converterproSourcen.fromSql(
         attachedDatabase.typeMapping.read(
           DriftSqlType.string,
@@ -2494,6 +2523,7 @@ class Flag extends DataClass implements Insertable<Flag> {
   final bool tipsSeen;
   final int? selectedHabitId;
   final int? freeHabitId;
+  final bool freeSwitchUsed;
   final ProSource? proSource;
   final DateTime? proCheckedAt;
   const Flag({
@@ -2503,6 +2533,7 @@ class Flag extends DataClass implements Insertable<Flag> {
     required this.tipsSeen,
     this.selectedHabitId,
     this.freeHabitId,
+    required this.freeSwitchUsed,
     this.proSource,
     this.proCheckedAt,
   });
@@ -2527,6 +2558,7 @@ class Flag extends DataClass implements Insertable<Flag> {
     if (!nullToAbsent || freeHabitId != null) {
       map['free_habit_id'] = Variable<int>(freeHabitId);
     }
+    map['free_switch_used'] = Variable<bool>(freeSwitchUsed);
     if (!nullToAbsent || proSource != null) {
       map['pro_source'] = Variable<String>(
         $FlagsTable.$converterproSourcen.toSql(proSource),
@@ -2550,6 +2582,7 @@ class Flag extends DataClass implements Insertable<Flag> {
       freeHabitId: freeHabitId == null && nullToAbsent
           ? const Value.absent()
           : Value(freeHabitId),
+      freeSwitchUsed: Value(freeSwitchUsed),
       proSource: proSource == null && nullToAbsent
           ? const Value.absent()
           : Value(proSource),
@@ -2575,6 +2608,7 @@ class Flag extends DataClass implements Insertable<Flag> {
       tipsSeen: serializer.fromJson<bool>(json['tipsSeen']),
       selectedHabitId: serializer.fromJson<int?>(json['selectedHabitId']),
       freeHabitId: serializer.fromJson<int?>(json['freeHabitId']),
+      freeSwitchUsed: serializer.fromJson<bool>(json['freeSwitchUsed']),
       proSource: $FlagsTable.$converterproSourcen.fromJson(
         serializer.fromJson<String?>(json['proSource']),
       ),
@@ -2595,6 +2629,7 @@ class Flag extends DataClass implements Insertable<Flag> {
       'tipsSeen': serializer.toJson<bool>(tipsSeen),
       'selectedHabitId': serializer.toJson<int?>(selectedHabitId),
       'freeHabitId': serializer.toJson<int?>(freeHabitId),
+      'freeSwitchUsed': serializer.toJson<bool>(freeSwitchUsed),
       'proSource': serializer.toJson<String?>(
         $FlagsTable.$converterproSourcen.toJson(proSource),
       ),
@@ -2609,6 +2644,7 @@ class Flag extends DataClass implements Insertable<Flag> {
     bool? tipsSeen,
     Value<int?> selectedHabitId = const Value.absent(),
     Value<int?> freeHabitId = const Value.absent(),
+    bool? freeSwitchUsed,
     Value<ProSource?> proSource = const Value.absent(),
     Value<DateTime?> proCheckedAt = const Value.absent(),
   }) => Flag(
@@ -2620,6 +2656,7 @@ class Flag extends DataClass implements Insertable<Flag> {
         ? selectedHabitId.value
         : this.selectedHabitId,
     freeHabitId: freeHabitId.present ? freeHabitId.value : this.freeHabitId,
+    freeSwitchUsed: freeSwitchUsed ?? this.freeSwitchUsed,
     proSource: proSource.present ? proSource.value : this.proSource,
     proCheckedAt: proCheckedAt.present ? proCheckedAt.value : this.proCheckedAt,
   );
@@ -2637,6 +2674,9 @@ class Flag extends DataClass implements Insertable<Flag> {
       freeHabitId: data.freeHabitId.present
           ? data.freeHabitId.value
           : this.freeHabitId,
+      freeSwitchUsed: data.freeSwitchUsed.present
+          ? data.freeSwitchUsed.value
+          : this.freeSwitchUsed,
       proSource: data.proSource.present ? data.proSource.value : this.proSource,
       proCheckedAt: data.proCheckedAt.present
           ? data.proCheckedAt.value
@@ -2653,6 +2693,7 @@ class Flag extends DataClass implements Insertable<Flag> {
           ..write('tipsSeen: $tipsSeen, ')
           ..write('selectedHabitId: $selectedHabitId, ')
           ..write('freeHabitId: $freeHabitId, ')
+          ..write('freeSwitchUsed: $freeSwitchUsed, ')
           ..write('proSource: $proSource, ')
           ..write('proCheckedAt: $proCheckedAt')
           ..write(')'))
@@ -2667,6 +2708,7 @@ class Flag extends DataClass implements Insertable<Flag> {
     tipsSeen,
     selectedHabitId,
     freeHabitId,
+    freeSwitchUsed,
     proSource,
     proCheckedAt,
   );
@@ -2680,6 +2722,7 @@ class Flag extends DataClass implements Insertable<Flag> {
           other.tipsSeen == this.tipsSeen &&
           other.selectedHabitId == this.selectedHabitId &&
           other.freeHabitId == this.freeHabitId &&
+          other.freeSwitchUsed == this.freeSwitchUsed &&
           other.proSource == this.proSource &&
           other.proCheckedAt == this.proCheckedAt);
 }
@@ -2691,6 +2734,7 @@ class FlagsCompanion extends UpdateCompanion<Flag> {
   final Value<bool> tipsSeen;
   final Value<int?> selectedHabitId;
   final Value<int?> freeHabitId;
+  final Value<bool> freeSwitchUsed;
   final Value<ProSource?> proSource;
   final Value<DateTime?> proCheckedAt;
   const FlagsCompanion({
@@ -2700,6 +2744,7 @@ class FlagsCompanion extends UpdateCompanion<Flag> {
     this.tipsSeen = const Value.absent(),
     this.selectedHabitId = const Value.absent(),
     this.freeHabitId = const Value.absent(),
+    this.freeSwitchUsed = const Value.absent(),
     this.proSource = const Value.absent(),
     this.proCheckedAt = const Value.absent(),
   });
@@ -2710,6 +2755,7 @@ class FlagsCompanion extends UpdateCompanion<Flag> {
     this.tipsSeen = const Value.absent(),
     this.selectedHabitId = const Value.absent(),
     this.freeHabitId = const Value.absent(),
+    this.freeSwitchUsed = const Value.absent(),
     this.proSource = const Value.absent(),
     this.proCheckedAt = const Value.absent(),
   });
@@ -2720,6 +2766,7 @@ class FlagsCompanion extends UpdateCompanion<Flag> {
     Expression<bool>? tipsSeen,
     Expression<int>? selectedHabitId,
     Expression<int>? freeHabitId,
+    Expression<bool>? freeSwitchUsed,
     Expression<String>? proSource,
     Expression<DateTime>? proCheckedAt,
   }) {
@@ -2730,6 +2777,7 @@ class FlagsCompanion extends UpdateCompanion<Flag> {
       if (tipsSeen != null) 'tips_seen': tipsSeen,
       if (selectedHabitId != null) 'selected_habit_id': selectedHabitId,
       if (freeHabitId != null) 'free_habit_id': freeHabitId,
+      if (freeSwitchUsed != null) 'free_switch_used': freeSwitchUsed,
       if (proSource != null) 'pro_source': proSource,
       if (proCheckedAt != null) 'pro_checked_at': proCheckedAt,
     });
@@ -2742,6 +2790,7 @@ class FlagsCompanion extends UpdateCompanion<Flag> {
     Value<bool>? tipsSeen,
     Value<int?>? selectedHabitId,
     Value<int?>? freeHabitId,
+    Value<bool>? freeSwitchUsed,
     Value<ProSource?>? proSource,
     Value<DateTime?>? proCheckedAt,
   }) {
@@ -2752,6 +2801,7 @@ class FlagsCompanion extends UpdateCompanion<Flag> {
       tipsSeen: tipsSeen ?? this.tipsSeen,
       selectedHabitId: selectedHabitId ?? this.selectedHabitId,
       freeHabitId: freeHabitId ?? this.freeHabitId,
+      freeSwitchUsed: freeSwitchUsed ?? this.freeSwitchUsed,
       proSource: proSource ?? this.proSource,
       proCheckedAt: proCheckedAt ?? this.proCheckedAt,
     );
@@ -2782,6 +2832,9 @@ class FlagsCompanion extends UpdateCompanion<Flag> {
     if (freeHabitId.present) {
       map['free_habit_id'] = Variable<int>(freeHabitId.value);
     }
+    if (freeSwitchUsed.present) {
+      map['free_switch_used'] = Variable<bool>(freeSwitchUsed.value);
+    }
     if (proSource.present) {
       map['pro_source'] = Variable<String>(
         $FlagsTable.$converterproSourcen.toSql(proSource.value),
@@ -2802,6 +2855,7 @@ class FlagsCompanion extends UpdateCompanion<Flag> {
           ..write('tipsSeen: $tipsSeen, ')
           ..write('selectedHabitId: $selectedHabitId, ')
           ..write('freeHabitId: $freeHabitId, ')
+          ..write('freeSwitchUsed: $freeSwitchUsed, ')
           ..write('proSource: $proSource, ')
           ..write('proCheckedAt: $proCheckedAt')
           ..write(')'))
@@ -3956,6 +4010,7 @@ typedef $$FlagsTableCreateCompanionBuilder = FlagsCompanion Function({
   Value<bool> tipsSeen,
   Value<int?> selectedHabitId,
   Value<int?> freeHabitId,
+  Value<bool> freeSwitchUsed,
   Value<ProSource?> proSource,
   Value<DateTime?> proCheckedAt,
 });
@@ -3966,6 +4021,7 @@ typedef $$FlagsTableUpdateCompanionBuilder = FlagsCompanion Function({
   Value<bool> tipsSeen,
   Value<int?> selectedHabitId,
   Value<int?> freeHabitId,
+  Value<bool> freeSwitchUsed,
   Value<ProSource?> proSource,
   Value<DateTime?> proCheckedAt,
 });
@@ -4008,6 +4064,11 @@ class $$FlagsTableFilterComposer
 
   ColumnFilters<int> get freeHabitId => $composableBuilder(
     column: $table.freeHabitId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get freeSwitchUsed => $composableBuilder(
+    column: $table.freeSwitchUsed,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4062,6 +4123,11 @@ class $$FlagsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get freeSwitchUsed => $composableBuilder(
+    column: $table.freeSwitchUsed,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get proSource => $composableBuilder(
     column: $table.proSource,
     builder: (column) => ColumnOrderings(column),
@@ -4104,6 +4170,11 @@ class $$FlagsTableAnnotationComposer
 
   GeneratedColumn<int> get freeHabitId => $composableBuilder(
     column: $table.freeHabitId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get freeSwitchUsed => $composableBuilder(
+    column: $table.freeSwitchUsed,
     builder: (column) => column,
   );
 
@@ -4150,6 +4221,7 @@ class $$FlagsTableTableManager
                 Value<bool> tipsSeen = const Value.absent(),
                 Value<int?> selectedHabitId = const Value.absent(),
                 Value<int?> freeHabitId = const Value.absent(),
+                Value<bool> freeSwitchUsed = const Value.absent(),
                 Value<ProSource?> proSource = const Value.absent(),
                 Value<DateTime?> proCheckedAt = const Value.absent(),
               }) => FlagsCompanion(
@@ -4159,6 +4231,7 @@ class $$FlagsTableTableManager
                 tipsSeen: tipsSeen,
                 selectedHabitId: selectedHabitId,
                 freeHabitId: freeHabitId,
+                freeSwitchUsed: freeSwitchUsed,
                 proSource: proSource,
                 proCheckedAt: proCheckedAt,
               ),
@@ -4170,6 +4243,7 @@ class $$FlagsTableTableManager
                 Value<bool> tipsSeen = const Value.absent(),
                 Value<int?> selectedHabitId = const Value.absent(),
                 Value<int?> freeHabitId = const Value.absent(),
+                Value<bool> freeSwitchUsed = const Value.absent(),
                 Value<ProSource?> proSource = const Value.absent(),
                 Value<DateTime?> proCheckedAt = const Value.absent(),
               }) => FlagsCompanion.insert(
@@ -4179,6 +4253,7 @@ class $$FlagsTableTableManager
                 tipsSeen: tipsSeen,
                 selectedHabitId: selectedHabitId,
                 freeHabitId: freeHabitId,
+                freeSwitchUsed: freeSwitchUsed,
                 proSource: proSource,
                 proCheckedAt: proCheckedAt,
               ),

@@ -558,6 +558,20 @@
             "dsl_features": []
           },
           {
+            "name": "free_switch_used",
+            "getter_name": "freeSwitchUsed",
+            "moor_type": "bool",
+            "nullable": false,
+            "customConstraints": null,
+            "defaultConstraints": "CHECK (\"free_switch_used\" IN (0, 1))",
+            "dialectAwareDefaultConstraints": {
+              "sqlite": "CHECK (\"free_switch_used\" IN (0, 1))"
+            },
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
             "name": "pro_source",
             "getter_name": "proSource",
             "moor_type": "string",
@@ -633,7 +647,7 @@
       "sql": [
         {
           "dialect": "sqlite",
-          "sql": "CREATE TABLE IF NOT EXISTS \"flags\" (\"id\" INTEGER NOT NULL, \"home_style\" TEXT NOT NULL DEFAULT 'bigNumber', \"check_in_mode\" TEXT NOT NULL DEFAULT 'slide', \"tips_seen\" INTEGER NOT NULL DEFAULT 0 CHECK (\"tips_seen\" IN (0, 1)), \"selected_habit_id\" INTEGER NULL, \"free_habit_id\" INTEGER NULL, \"pro_source\" TEXT NULL, \"pro_checked_at\" INTEGER NULL, PRIMARY KEY (\"id\"));"
+          "sql": "CREATE TABLE IF NOT EXISTS \"flags\" (\"id\" INTEGER NOT NULL, \"home_style\" TEXT NOT NULL DEFAULT 'bigNumber', \"check_in_mode\" TEXT NOT NULL DEFAULT 'slide', \"tips_seen\" INTEGER NOT NULL DEFAULT 0 CHECK (\"tips_seen\" IN (0, 1)), \"selected_habit_id\" INTEGER NULL, \"free_habit_id\" INTEGER NULL, \"free_switch_used\" INTEGER NOT NULL DEFAULT 0 CHECK (\"free_switch_used\" IN (0, 1)), \"pro_source\" TEXT NULL, \"pro_checked_at\" INTEGER NULL, PRIMARY KEY (\"id\"));"
         }
       ]
     }

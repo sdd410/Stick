@@ -710,7 +710,7 @@ class _HomeScreenState extends State<HomeScreen>
           style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
           child: const Text('Renew'),
         ),
-        if (!c.entitlement.isPro) ...[
+        if (c.canSwitchFreeHabit) ...[
           const SizedBox(height: 4),
           TextButton(
             onPressed: _busy

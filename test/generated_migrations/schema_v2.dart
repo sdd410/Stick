@@ -1922,6 +1922,15 @@ class Flags extends Table with TableInfo<Flags, FlagsData> {
     requiredDuringInsert: false,
     $customConstraints: 'NULL',
   );
+  late final GeneratedColumn<int> freeSwitchUsed = GeneratedColumn<int>(
+    'free_switch_used',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    $customConstraints: 'NOT NULL DEFAULT 0 CHECK (free_switch_used IN (0, 1))',
+    defaultValue: const CustomExpression('0'),
+  );
   late final GeneratedColumn<String> proSource = GeneratedColumn<String>(
     'pro_source',
     aliasedName,
@@ -1946,6 +1955,7 @@ class Flags extends Table with TableInfo<Flags, FlagsData> {
     tipsSeen,
     selectedHabitId,
     freeHabitId,
+    freeSwitchUsed,
     proSource,
     proCheckedAt,
   ];
@@ -1984,6 +1994,10 @@ class Flags extends Table with TableInfo<Flags, FlagsData> {
         DriftSqlType.int,
         data['${effectivePrefix}free_habit_id'],
       ),
+      freeSwitchUsed: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}free_switch_used'],
+      )!,
       proSource: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}pro_source'],
@@ -2013,6 +2027,7 @@ class FlagsData extends DataClass implements Insertable<FlagsData> {
   final int tipsSeen;
   final int? selectedHabitId;
   final int? freeHabitId;
+  final int freeSwitchUsed;
   final String? proSource;
   final int? proCheckedAt;
   const FlagsData({
@@ -2022,6 +2037,7 @@ class FlagsData extends DataClass implements Insertable<FlagsData> {
     required this.tipsSeen,
     this.selectedHabitId,
     this.freeHabitId,
+    required this.freeSwitchUsed,
     this.proSource,
     this.proCheckedAt,
   });
@@ -2038,6 +2054,7 @@ class FlagsData extends DataClass implements Insertable<FlagsData> {
     if (!nullToAbsent || freeHabitId != null) {
       map['free_habit_id'] = Variable<int>(freeHabitId);
     }
+    map['free_switch_used'] = Variable<int>(freeSwitchUsed);
     if (!nullToAbsent || proSource != null) {
       map['pro_source'] = Variable<String>(proSource);
     }
@@ -2059,6 +2076,7 @@ class FlagsData extends DataClass implements Insertable<FlagsData> {
       freeHabitId: freeHabitId == null && nullToAbsent
           ? const Value.absent()
           : Value(freeHabitId),
+      freeSwitchUsed: Value(freeSwitchUsed),
       proSource: proSource == null && nullToAbsent
           ? const Value.absent()
           : Value(proSource),
@@ -2080,6 +2098,7 @@ class FlagsData extends DataClass implements Insertable<FlagsData> {
       tipsSeen: serializer.fromJson<int>(json['tipsSeen']),
       selectedHabitId: serializer.fromJson<int?>(json['selectedHabitId']),
       freeHabitId: serializer.fromJson<int?>(json['freeHabitId']),
+      freeSwitchUsed: serializer.fromJson<int>(json['freeSwitchUsed']),
       proSource: serializer.fromJson<String?>(json['proSource']),
       proCheckedAt: serializer.fromJson<int?>(json['proCheckedAt']),
     );
@@ -2094,6 +2113,7 @@ class FlagsData extends DataClass implements Insertable<FlagsData> {
       'tipsSeen': serializer.toJson<int>(tipsSeen),
       'selectedHabitId': serializer.toJson<int?>(selectedHabitId),
       'freeHabitId': serializer.toJson<int?>(freeHabitId),
+      'freeSwitchUsed': serializer.toJson<int>(freeSwitchUsed),
       'proSource': serializer.toJson<String?>(proSource),
       'proCheckedAt': serializer.toJson<int?>(proCheckedAt),
     };
@@ -2106,6 +2126,7 @@ class FlagsData extends DataClass implements Insertable<FlagsData> {
     int? tipsSeen,
     Value<int?> selectedHabitId = const Value.absent(),
     Value<int?> freeHabitId = const Value.absent(),
+    int? freeSwitchUsed,
     Value<String?> proSource = const Value.absent(),
     Value<int?> proCheckedAt = const Value.absent(),
   }) => FlagsData(
@@ -2117,6 +2138,7 @@ class FlagsData extends DataClass implements Insertable<FlagsData> {
         ? selectedHabitId.value
         : this.selectedHabitId,
     freeHabitId: freeHabitId.present ? freeHabitId.value : this.freeHabitId,
+    freeSwitchUsed: freeSwitchUsed ?? this.freeSwitchUsed,
     proSource: proSource.present ? proSource.value : this.proSource,
     proCheckedAt: proCheckedAt.present ? proCheckedAt.value : this.proCheckedAt,
   );
@@ -2134,6 +2156,9 @@ class FlagsData extends DataClass implements Insertable<FlagsData> {
       freeHabitId: data.freeHabitId.present
           ? data.freeHabitId.value
           : this.freeHabitId,
+      freeSwitchUsed: data.freeSwitchUsed.present
+          ? data.freeSwitchUsed.value
+          : this.freeSwitchUsed,
       proSource: data.proSource.present ? data.proSource.value : this.proSource,
       proCheckedAt: data.proCheckedAt.present
           ? data.proCheckedAt.value
@@ -2150,6 +2175,7 @@ class FlagsData extends DataClass implements Insertable<FlagsData> {
           ..write('tipsSeen: $tipsSeen, ')
           ..write('selectedHabitId: $selectedHabitId, ')
           ..write('freeHabitId: $freeHabitId, ')
+          ..write('freeSwitchUsed: $freeSwitchUsed, ')
           ..write('proSource: $proSource, ')
           ..write('proCheckedAt: $proCheckedAt')
           ..write(')'))
@@ -2164,6 +2190,7 @@ class FlagsData extends DataClass implements Insertable<FlagsData> {
     tipsSeen,
     selectedHabitId,
     freeHabitId,
+    freeSwitchUsed,
     proSource,
     proCheckedAt,
   );
@@ -2177,6 +2204,7 @@ class FlagsData extends DataClass implements Insertable<FlagsData> {
           other.tipsSeen == this.tipsSeen &&
           other.selectedHabitId == this.selectedHabitId &&
           other.freeHabitId == this.freeHabitId &&
+          other.freeSwitchUsed == this.freeSwitchUsed &&
           other.proSource == this.proSource &&
           other.proCheckedAt == this.proCheckedAt);
 }
@@ -2188,6 +2216,7 @@ class FlagsCompanion extends UpdateCompanion<FlagsData> {
   final Value<int> tipsSeen;
   final Value<int?> selectedHabitId;
   final Value<int?> freeHabitId;
+  final Value<int> freeSwitchUsed;
   final Value<String?> proSource;
   final Value<int?> proCheckedAt;
   const FlagsCompanion({
@@ -2197,6 +2226,7 @@ class FlagsCompanion extends UpdateCompanion<FlagsData> {
     this.tipsSeen = const Value.absent(),
     this.selectedHabitId = const Value.absent(),
     this.freeHabitId = const Value.absent(),
+    this.freeSwitchUsed = const Value.absent(),
     this.proSource = const Value.absent(),
     this.proCheckedAt = const Value.absent(),
   });
@@ -2207,6 +2237,7 @@ class FlagsCompanion extends UpdateCompanion<FlagsData> {
     this.tipsSeen = const Value.absent(),
     this.selectedHabitId = const Value.absent(),
     this.freeHabitId = const Value.absent(),
+    this.freeSwitchUsed = const Value.absent(),
     this.proSource = const Value.absent(),
     this.proCheckedAt = const Value.absent(),
   });
@@ -2217,6 +2248,7 @@ class FlagsCompanion extends UpdateCompanion<FlagsData> {
     Expression<int>? tipsSeen,
     Expression<int>? selectedHabitId,
     Expression<int>? freeHabitId,
+    Expression<int>? freeSwitchUsed,
     Expression<String>? proSource,
     Expression<int>? proCheckedAt,
   }) {
@@ -2227,6 +2259,7 @@ class FlagsCompanion extends UpdateCompanion<FlagsData> {
       if (tipsSeen != null) 'tips_seen': tipsSeen,
       if (selectedHabitId != null) 'selected_habit_id': selectedHabitId,
       if (freeHabitId != null) 'free_habit_id': freeHabitId,
+      if (freeSwitchUsed != null) 'free_switch_used': freeSwitchUsed,
       if (proSource != null) 'pro_source': proSource,
       if (proCheckedAt != null) 'pro_checked_at': proCheckedAt,
     });
@@ -2239,6 +2272,7 @@ class FlagsCompanion extends UpdateCompanion<FlagsData> {
     Value<int>? tipsSeen,
     Value<int?>? selectedHabitId,
     Value<int?>? freeHabitId,
+    Value<int>? freeSwitchUsed,
     Value<String?>? proSource,
     Value<int?>? proCheckedAt,
   }) {
@@ -2249,6 +2283,7 @@ class FlagsCompanion extends UpdateCompanion<FlagsData> {
       tipsSeen: tipsSeen ?? this.tipsSeen,
       selectedHabitId: selectedHabitId ?? this.selectedHabitId,
       freeHabitId: freeHabitId ?? this.freeHabitId,
+      freeSwitchUsed: freeSwitchUsed ?? this.freeSwitchUsed,
       proSource: proSource ?? this.proSource,
       proCheckedAt: proCheckedAt ?? this.proCheckedAt,
     );
@@ -2275,6 +2310,9 @@ class FlagsCompanion extends UpdateCompanion<FlagsData> {
     if (freeHabitId.present) {
       map['free_habit_id'] = Variable<int>(freeHabitId.value);
     }
+    if (freeSwitchUsed.present) {
+      map['free_switch_used'] = Variable<int>(freeSwitchUsed.value);
+    }
     if (proSource.present) {
       map['pro_source'] = Variable<String>(proSource.value);
     }
@@ -2293,6 +2331,7 @@ class FlagsCompanion extends UpdateCompanion<FlagsData> {
           ..write('tipsSeen: $tipsSeen, ')
           ..write('selectedHabitId: $selectedHabitId, ')
           ..write('freeHabitId: $freeHabitId, ')
+          ..write('freeSwitchUsed: $freeSwitchUsed, ')
           ..write('proSource: $proSource, ')
           ..write('proCheckedAt: $proCheckedAt')
           ..write(')'))

@@ -291,6 +291,7 @@ class Flags {
     this.tipsSeen = false,
     this.selectedHabitId,
     this.freeHabitId,
+    this.freeSwitchUsed = false,
     this.proSource,
     this.proCheckedAt,
   });
@@ -307,6 +308,9 @@ class Flags {
   /// The habit that stays usable when Pro ends.
   final int? freeHabitId;
 
+  /// The free user's one change of usable habit was spent (Pro resets it).
+  final bool freeSwitchUsed;
+
   /// The last stored Pro result (null = free) and when Play confirmed it.
   final ProSource? proSource;
   final DateTime? proCheckedAt;
@@ -317,6 +321,7 @@ class Flags {
     bool? tipsSeen,
     Object? selectedHabitId = _keep,
     Object? freeHabitId = _keep,
+    bool? freeSwitchUsed,
     Object? proSource = _keep,
     Object? proCheckedAt = _keep,
   }) => Flags(
@@ -329,6 +334,7 @@ class Flags {
     freeHabitId: identical(freeHabitId, _keep)
         ? this.freeHabitId
         : freeHabitId as int?,
+    freeSwitchUsed: freeSwitchUsed ?? this.freeSwitchUsed,
     proSource: identical(proSource, _keep)
         ? this.proSource
         : proSource as ProSource?,
@@ -345,6 +351,7 @@ class Flags {
       other.tipsSeen == tipsSeen &&
       other.selectedHabitId == selectedHabitId &&
       other.freeHabitId == freeHabitId &&
+      other.freeSwitchUsed == freeSwitchUsed &&
       other.proSource == proSource &&
       other.proCheckedAt == proCheckedAt;
 
@@ -355,6 +362,7 @@ class Flags {
     tipsSeen,
     selectedHabitId,
     freeHabitId,
+    freeSwitchUsed,
     proSource,
     proCheckedAt,
   );

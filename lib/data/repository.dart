@@ -116,6 +116,7 @@ class StickRepository {
     tipsSeen: r.tipsSeen,
     selectedHabitId: r.selectedHabitId,
     freeHabitId: r.freeHabitId,
+    freeSwitchUsed: r.freeSwitchUsed,
     proSource: r.proSource,
     proCheckedAt: r.proCheckedAt,
   );
@@ -476,6 +477,7 @@ class StickRepository {
     tipsSeen: Value(f.tipsSeen),
     selectedHabitId: Value(f.selectedHabitId),
     freeHabitId: Value(f.freeHabitId),
+    freeSwitchUsed: Value(f.freeSwitchUsed),
     proSource: Value(f.proSource),
     proCheckedAt: Value(f.proCheckedAt),
   );

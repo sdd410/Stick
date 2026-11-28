@@ -1015,5 +1015,20 @@ void main() {
       // Walk is the read-only one now.
       expect(pc.isReadOnly(1), isTrue);
     });
+
+    testWidgets('once the free switch is used only Renew is left', (t) async {
+      await endPro(t);
+      await t.runAsync(() async {
+        await pc.setFreeHabit(2);
+        await pc.selectHabit(1);
+      });
+      await pumpWithScopes(t, pc, const HomeScreen());
+      expect(find.text('Use this habit for free'), findsNothing);
+      expect(
+        find.text('Pro ended: renew to keep checking in on Walk'),
+        findsOneWidget,
+      );
+      expect(find.text('Renew'), findsOneWidget);
+    });
   });
 }

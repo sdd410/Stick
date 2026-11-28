@@ -603,9 +603,106 @@ void main() {
       expect(pc.isReadOnly(a), isTrue);
       expect(pc.selectedHabitId, b);
       expect(sink.last.map((s) => s.habit.id), [b]);
+      // Archiving the usable habit used the one free switch.
       await pc.setFreeHabit(a);
-      expect(pc.usableHabitIds, {a});
-      expect(pc.isReadOnly(b), isTrue);
+      expect(pc.usableHabitIds, {b});
+      expect(pc.isReadOnly(a), isTrue);
+    });
+
+    group('one free switch', () {
+      Future<void> free() async {
+        await two();
+        await pc.recordOwned(const OwnedPurchases());
+      }
+
+      test(
+        'a free user with 2 habits can switch once, then it is refused',
+        () async {
+          await free();
+          final a = pc.habits.first.id;
+          final b = pc.habits.last.id;
+          expect(pc.canSwitchFreeHabit, isTrue);
+          await pc.setFreeHabit(b);
+          expect(pc.usableHabitIds, {b});
+          expect(pc.canSwitchFreeHabit, isFalse);
+          await pc.setFreeHabit(a);
+          expect(pc.usableHabitIds, {b});
+        },
+      );
+
+      test('Pro or a single habit cannot switch', () async {
+        await pc.open();
+        await pc.createHabit(name: 'Walk', why: 'a', reminderMinutes: 1140);
+        expect(pc.canSwitchFreeHabit, isFalse); // one habit
+        now = now.add(const Duration(days: 1));
+        await pc.createHabit(name: 'Read', why: 'b', reminderMinutes: 1200);
+        await pc.recordOwned(const OwnedPurchases(lifetime: true));
+        expect(pc.canSwitchFreeHabit, isFalse); // Pro
+        await pc.recordOwned(const OwnedPurchases());
+        expect(pc.canSwitchFreeHabit, isTrue);
+      });
+
+      test('archiving the usable habit before the switch is allowed and '
+          'uses it', () async {
+        await free();
+        final a = pc.habits.first.id;
+        final b = pc.habits.last.id;
+        expect(pc.canArchive(a), isTrue);
+        await pc.setArchived(a, true);
+        expect(pc.habits.firstWhere((h) => h.id == a).archived, isTrue);
+        expect(pc.usableHabitIds, {b});
+        await pc.setArchived(a, false);
+        expect(pc.canSwitchFreeHabit, isFalse);
+      });
+
+      test('archiving the usable habit after the switch is blocked; a '
+          'read-only one is fine', () async {
+        await free();
+        final a = pc.habits.first.id;
+        final b = pc.habits.last.id;
+        await pc.setFreeHabit(b);
+        expect(pc.canArchive(b), isFalse);
+        await pc.setArchived(b, true);
+        expect(pc.habits.firstWhere((h) => h.id == b).archived, isFalse);
+        expect(pc.usableHabitIds, {b});
+        expect(pc.canArchive(a), isTrue);
+        await pc.setArchived(a, true);
+        expect(pc.habits.firstWhere((h) => h.id == a).archived, isTrue);
+      });
+
+      test('restoring an archived habit does not use the switch', () async {
+        await free();
+        final a = pc.habits.first.id;
+        final b = pc.habits.last.id;
+        await pc.setArchived(b, true);
+        // archiving the read-only b is not a switch
+        expect(pc.canSwitchFreeHabit, isFalse); // one live habit left
+        await pc.setArchived(b, false);
+        expect(pc.usableHabitIds, {a});
+        expect(pc.canSwitchFreeHabit, isTrue);
+      });
+
+      test('replacing the usable habit does not use the switch', () async {
+        await free();
+        final a = pc.habits.first.id;
+        await pc.replaceHabit(
+          a,
+          keepClips: false,
+          name: 'Run',
+          why: 'c',
+          reminderMinutes: 600,
+        );
+        expect(pc.canSwitchFreeHabit, isTrue);
+      });
+
+      test('Pro again gives the switch back', () async {
+        await free();
+        await pc.setFreeHabit(pc.habits.last.id);
+        expect(pc.canSwitchFreeHabit, isFalse);
+        await pc.recordOwned(const OwnedPurchases(lifetime: true));
+        await pc.recordOwned(const OwnedPurchases());
+        expect(pc.canSwitchFreeHabit, isTrue);
+      });
     });
 
     test(

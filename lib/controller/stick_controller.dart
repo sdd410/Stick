@@ -99,6 +99,22 @@ class StickController extends ChangeNotifier {
     freeHabitId: _flags.freeHabitId,
   );
 
+  /// A free user (Pro ended) with 2 or more live habits who still has the
+  /// one change of usable habit.
+  bool get canSwitchFreeHabit =>
+      !entitlement.isPro &&
+      !_flags.freeSwitchUsed &&
+      _habits.where((h) => !h.archived).length >= 2;
+
+  /// False when archiving [habitId] would be a second free switch: without
+  /// Pro, the usable habit, the switch spent, other live habits around.
+  bool canArchive(int habitId) {
+    if (entitlement.isPro) return true;
+    final live = _habits.where((h) => !h.archived).length;
+    if (live < 2 || !usableHabitIds.contains(habitId)) return true;
+    return !_flags.freeSwitchUsed;
+  }
+
   bool canCheckIn(int habitId) => usableHabitIds.contains(habitId);
 
   /// A live habit that Pro ending made read-only.
@@ -311,6 +327,14 @@ class StickController extends ChangeNotifier {
           if (!x.archived) x.id,
       ];
       if (live.length < 2) return;
+      if (!canArchive(habitId)) return;
+      // Archiving the usable habit hands usability to another one: that is
+      // the free user's one switch.
+      if (!entitlement.isPro && usableHabitIds.contains(habitId)) {
+        await _repo.setFlags(
+          (await _repo.flags()).copyWith(freeSwitchUsed: true),
+        );
+      }
       await _repo.updateHabit(h.copyWith(archived: true));
       if (_selected == habitId) {
         // The next live habit after it, wrapping; a usable one if any.
@@ -343,20 +367,27 @@ class StickController extends ChangeNotifier {
   /// query: the stored result (and its 7-day grace) must stay.
   Future<void> recordOwned(OwnedPurchases owned) => _run(() async {
     final e = fromOwned(owned, _clock());
+    final f = await _repo.flags();
     await _repo.setFlags(
-      (await _repo.flags()).copyWith(
+      f.copyWith(
         proSource: e.source,
         proCheckedAt: e.checkedAt,
+        // Pro again: the one free switch is back for the next time it ends.
+        freeSwitchUsed: e.isPro ? false : null,
       ),
     );
     await _refresh();
   });
 
-  /// Chooses which habit stays usable without Pro. Ignored for an unknown or
-  /// archived id.
+  /// The free user's one change of usable habit: ignored for an unknown or
+  /// archived id, with Pro, for the habit that is already usable, and once
+  /// the switch is spent. Pro again gives it back.
   Future<void> setFreeHabit(int id) => _run(() async {
     if (!_habits.any((h) => h.id == id && !h.archived)) return;
-    await _repo.setFlags((await _repo.flags()).copyWith(freeHabitId: id));
+    if (!canSwitchFreeHabit || usableHabitIds.contains(id)) return;
+    await _repo.setFlags(
+      (await _repo.flags()).copyWith(freeHabitId: id, freeSwitchUsed: true),
+    );
     await _refresh();
   });
 

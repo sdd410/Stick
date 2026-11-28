@@ -658,5 +658,33 @@ void main() {
       // Free users can still archive to swap the active habit.
       expect(find.text('Archive this habit'), findsOneWidget);
     });
+
+    testWidgets('after the one free switch, archiving the usable habit says '
+        'to renew', (t) async {
+      c = StickController(
+        repo: StickRepository(db),
+        clock: () => now,
+        reminders: sink,
+        allPro: false,
+      );
+      await seed(t);
+      await addSecond(t);
+      await t.runAsync(() async {
+        await c.recordOwned(const OwnedPurchases(lifetime: true));
+        await c.recordOwned(const OwnedPurchases());
+        await c.setFreeHabit(2);
+        await c.selectHabit(2);
+      });
+      await pump(t);
+      expect(c.canCheckIn(2), isTrue);
+      await tapTile(t, 'Archive this habit');
+      await t.pumpAndSettle();
+      expect(
+        find.text('Renew Stick Pro to change your free habit'),
+        findsOneWidget,
+      );
+      expect(find.text('Archive Read?'), findsNothing);
+      expect(c.homes.keys, [1, 2]);
+    });
   });
 }
