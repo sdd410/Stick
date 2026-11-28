@@ -13,11 +13,12 @@ import 'package:stick/ui/history/heat_map_screen.dart';
 import '../support/multi_habit.dart';
 
 class FakeController extends StickController {
-  FakeController(db_.StickDatabase db, this._snap)
+  FakeController(db_.StickDatabase db, this._snap, {bool pro = true})
     : super(
         repo: StickRepository(db),
         clock: DateTime.now,
         reminders: NoopReminderSink(),
+        allPro: pro,
       );
   final Snapshot _snap;
   @override
@@ -43,6 +44,7 @@ void main() {
       startDay: '2026-11-23',
       quitTarget: 3,
     ),
+    bool pro = true,
   }) async {
     // A ~360dp phone.
     t.view.physicalSize = const Size(1080, 2160);
@@ -72,7 +74,7 @@ void main() {
     );
     await t.pumpWidget(
       StickScope(
-        controller: FakeController(db, snap),
+        controller: FakeController(db, snap, pro: pro),
         child: MaterialApp(theme: stickTheme(), home: const HeatMapScreen()),
       ),
     );
@@ -84,6 +86,14 @@ void main() {
         w.key is ValueKey<String> &&
         (w.key! as ValueKey<String>).value.startsWith('cell-'),
   );
+
+  testWidgets('without Pro the page shows a lock, never the grid', (t) async {
+    await pump(t, pro: false);
+    expect(cells(), findsNothing);
+    expect(find.text('3 check-ins'), findsNothing);
+    expect(find.byKey(const Key('history-locked')), findsOneWidget);
+    expect(find.text('See Stick Pro'), findsOneWidget);
+  });
 
   testWidgets('header: check-ins, best run and the start day', (t) async {
     await pump(t);

@@ -2,9 +2,11 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../app.dart' show openPro;
 import '../../controller/stick_scope.dart';
 import '../../domain/day_clock.dart';
 import '../../domain/heat_map.dart';
+import '../../domain/tiers.dart';
 import '../../theme.dart';
 
 const _months = [
@@ -66,6 +68,9 @@ class _HeatMapScreenState extends State<HeatMapScreen> {
   @override
   Widget build(BuildContext context) {
     final c = StickScope.of(context);
+    // Checked here too, not only where History is opened: Pro can end while
+    // this page is open (a refund found on resume), and the page must lock.
+    if (!canUse(Feature.history, c.entitlement)) return const _Locked();
     final known = [
       for (final h in c.habits)
         if (c.snapshotOf(h.id) != null) h,
@@ -454,4 +459,42 @@ class _Stat extends StatelessWidget {
       ),
     );
   }
+}
+
+/// History without Pro: what it is, and the way to Pro. Never the grid.
+class _Locked extends StatelessWidget {
+  const _Locked();
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('History')),
+    body: SafeArea(
+      child: Padding(
+        key: const Key('history-locked'),
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'History is part of Stick Pro.',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'See every day you showed up, week by week and year by year.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: StickColors.muted),
+            ),
+            const SizedBox(height: 24),
+            FilledButton(
+              onPressed: () => openPro(context, highlight: Feature.history),
+              child: const Text('See Stick Pro'),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
