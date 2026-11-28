@@ -496,6 +496,14 @@ class StickController extends ChangeNotifier {
     await _refresh();
   });
 
+  /// The day-14 share card was shown for the selected habit; never again.
+  Future<void> markDayFourteenSeen() => _run(() async {
+    final s = snapshot;
+    if (s == null) return;
+    await _repo.updateHabit(s.habit.copyWith(dayFourteenShown: true));
+    await _refresh();
+  });
+
   Future<void> markWeeklyReplaySeen() => _run(() async {
     final s = snapshot;
     if (s == null) return;

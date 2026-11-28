@@ -69,6 +69,8 @@ HomeState computeHomeState({
     firstMissToRecord: paused && attempt.firstMissDay == null
         ? dayNumber
         : null,
+    // Once per habit: 14 check-ins done, so the card can say "14 days".
+    showDayFourteen: !habit.dayFourteenShown && checkIns.length >= 14,
   );
 }
 

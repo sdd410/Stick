@@ -51,6 +51,7 @@ dependencies:
   in_app_purchase: ^3.3.1
   in_app_purchase_android: ^0.5.5
   home_widget: ^0.10.0
+  share_plus: ^13.3.1
 
 dev_dependencies:
   flutter_test:

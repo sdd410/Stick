@@ -295,4 +295,15 @@ void main() {
     expect(finalDayOf(checks([-2, -1])), 3);
     expect(finalDayOf([]), 1);
   });
+
+  test('showDayFourteen after the 14th check-in, once per habit', () {
+    final a = attempt(startDay: d(-14));
+    List<CheckIn> n(int count) => checks([for (var i = count; i > 0; i--) -i]);
+    expect(compute(a: a, checkIns: n(13)).showDayFourteen, false);
+    expect(compute(a: a, checkIns: n(14)).showDayFourteen, true);
+    expect(compute(a: a, checkIns: n(14)).dayNumber, 15);
+    final seen = habit.copyWith(dayFourteenShown: true);
+    expect(compute(a: a, checkIns: n(14), h: seen).showDayFourteen, false);
+    expect(compute(a: a, checkIns: n(20), h: seen).showDayFourteen, false);
+  });
 }

@@ -17,12 +17,14 @@ import 'package:stick/domain/day_clock.dart';
 import 'package:stick/domain/onboarding.dart';
 import 'package:stick/domain/week_strip.dart';
 import 'package:stick/theme.dart';
+import 'package:stick/ui/celebration/day14_screen.dart';
 import 'package:stick/ui/celebration/wall_screen.dart';
 import 'package:stick/ui/home/home_big_number.dart';
 import 'package:stick/ui/home/home_screen.dart';
 import 'package:stick/ui/home/slide_to_check_in.dart';
 import 'package:stick/ui/home/week_strip_view.dart';
 
+import '../support/fake_share_service.dart';
 import '../support/home_helpers.dart';
 import '../support/multi_habit.dart';
 
@@ -41,6 +43,9 @@ class FakeController extends StickController {
   /// When true, a check-in moves to the next day like the real controller.
   bool advance = false;
   bool wallNext = false;
+  bool dayFourteenNext = false;
+  int wallSeen = 0;
+  int dayFourteenSeen = 0;
   int pickUps = 0;
   Completer<void>? gate;
 
@@ -60,9 +65,24 @@ class FakeController extends StickController {
         dayNumber: _home.dayNumber + 1,
         checkedInToday: true,
         showWall: wallNext,
+        showDayFourteen: dayFourteenNext,
       );
       notifyListeners();
     }
+  }
+
+  @override
+  Future<void> markWallSeen() async {
+    wallSeen++;
+    _home = _home.copyWith(showWall: false);
+    notifyListeners();
+  }
+
+  @override
+  Future<void> markDayFourteenSeen() async {
+    dayFourteenSeen++;
+    _home = _home.copyWith(showDayFourteen: false);
+    notifyListeners();
   }
 
   @override
@@ -155,6 +175,7 @@ void main() {
     void Function(Future<void> Function())? onOpenTimer,
     bool noMotion = false,
     void Function(FakeController)? before,
+    FakeShareService? share,
   }) async {
     final c = FakeController(db, s, sn ?? snap());
     before?.call(c);
@@ -168,6 +189,7 @@ void main() {
             child: child!,
           ),
           home: HomeScreen(
+            shareService: share ?? FakeShareService(),
             onOpenTimer: onOpenTimer,
             onOpenProgress: onOpenProgress,
             onAddMessage: onAddMessage,
@@ -178,6 +200,54 @@ void main() {
     );
     return c;
   }
+
+  testWidgets('the 14th check-in opens the day-14 card once', (t) async {
+    final c = await pump(
+      t,
+      state(day: 14),
+      before: (c) => c
+        ..advance = true
+        ..dayFourteenNext = true,
+    );
+    await t.tap(find.text('Done today'));
+    await t.pumpAndSettle();
+    expect(find.byType(WallScreen), findsNothing);
+    expect(find.byType(Day14Screen), findsOneWidget);
+    expect(find.text('Most people quit by day 3. Not me.'), findsOneWidget);
+    await t.tap(find.text('Not now'));
+    await t.pumpAndSettle();
+    expect(find.byType(Day14Screen), findsNothing);
+    expect(c.dayFourteenSeen, 1);
+  });
+
+  testWidgets(
+    'a wall of 14: the wall screen opens first, then the day-14 card, each once',
+    (t) async {
+      final c = await pump(
+        t,
+        state(day: 14),
+        before: (c) => c
+          ..advance = true
+          ..wallNext = true
+          ..dayFourteenNext = true,
+      );
+      await t.tap(find.text('Done today'));
+      await t.pumpAndSettle();
+      expect(find.byType(WallScreen), findsOneWidget);
+      expect(find.byType(Day14Screen), findsNothing);
+      await t.tap(find.text('Keep going'));
+      await t.pumpAndSettle();
+      expect(find.byType(WallScreen), findsNothing);
+      expect(find.byType(Day14Screen), findsOneWidget);
+      await t.tap(find.text('Not now'));
+      await t.pumpAndSettle();
+      expect(find.byType(WallScreen), findsNothing);
+      expect(find.byType(Day14Screen), findsNothing);
+      expect(find.byType(HomeScreen), findsOneWidget);
+      expect(c.wallSeen, 1);
+      expect(c.dayFourteenSeen, 1);
+    },
+  );
 
   testWidgets('normal day shows Done today', (t) async {
     await pump(t, state(day: 3));

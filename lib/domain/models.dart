@@ -379,6 +379,7 @@ class HomeState {
     required this.weeklyReplayDue,
     required this.clipPrompt,
     required this.firstMissToRecord,
+    this.showDayFourteen = false,
   });
 
   final int attemptNumber;
@@ -397,6 +398,9 @@ class HomeState {
   final bool clipPrompt;
   final int? firstMissToRecord;
 
+  /// Once per habit: the check-in that makes 14 done shows the share card.
+  final bool showDayFourteen;
+
   HomeState copyWith({
     int? attemptNumber,
     int? dayNumber,
@@ -410,6 +414,7 @@ class HomeState {
     bool? weeklyReplayDue,
     bool? clipPrompt,
     Object? firstMissToRecord = _keep,
+    bool? showDayFourteen,
   }) => HomeState(
     attemptNumber: attemptNumber ?? this.attemptNumber,
     dayNumber: dayNumber ?? this.dayNumber,
@@ -427,6 +432,7 @@ class HomeState {
     firstMissToRecord: identical(firstMissToRecord, _keep)
         ? this.firstMissToRecord
         : firstMissToRecord as int?,
+    showDayFourteen: showDayFourteen ?? this.showDayFourteen,
   );
 
   @override
@@ -443,7 +449,8 @@ class HomeState {
       other.wallKnown == wallKnown &&
       other.weeklyReplayDue == weeklyReplayDue &&
       other.clipPrompt == clipPrompt &&
-      other.firstMissToRecord == firstMissToRecord;
+      other.firstMissToRecord == firstMissToRecord &&
+      other.showDayFourteen == showDayFourteen;
 
   @override
   int get hashCode => Object.hash(
@@ -459,5 +466,6 @@ class HomeState {
     weeklyReplayDue,
     clipPrompt,
     firstMissToRecord,
+    showDayFourteen,
   );
 }

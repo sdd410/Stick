@@ -9,9 +9,12 @@ import '../../controller/stick_scope.dart';
 import '../../data/repository.dart' show Snapshot;
 import '../../domain/models.dart' hide Clip;
 import '../../domain/onboarding.dart';
+import '../../domain/share_card.dart';
 import '../../domain/tiers.dart';
 import '../../domain/week_strip.dart';
+import '../../services/share_service.dart';
 import '../../theme.dart';
+import '../celebration/day14_screen.dart';
 import '../celebration/wall_screen.dart';
 import '../habits/habit_switcher.dart';
 import 'home_big_number.dart';
@@ -37,6 +40,7 @@ class HomeScreen extends StatefulWidget {
     this.onAddMessage,
     this.onPlayReplay,
     this.onOpenTimer,
+    this.shareService = const ShareService(),
   });
 
   /// Null until the matching screen exists; the control is then hidden.
@@ -50,6 +54,9 @@ class HomeScreen extends StatefulWidget {
   /// so finishing the timer plays the check-in moment and opens the wall screen.
   final void Function(Future<void> Function() checkIn)? onOpenTimer;
 
+  /// Renders, shares and saves the day-14 card (faked in tests).
+  final ShareService shareService;
+
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
@@ -62,6 +69,8 @@ class _HomeScreenState extends State<HomeScreen>
   final _weeklyHandled = <int>{};
   // The wall screen is open or about to be; blocks a second push.
   bool _wallOpen = false;
+  // Same for the day-14 card.
+  bool _dayFourteenOpen = false;
 
   /// Drives the flood and the timing of its haptics.
   late final AnimationController _moment = AnimationController(
@@ -79,8 +88,9 @@ class _HomeScreenState extends State<HomeScreen>
   /// Which one-time tip shows (0 = slide, 1 = Messages, 2 = none).
   int _tip = 0;
 
-  /// The day-4 screen opens when the moment finishes.
+  /// The wall screen, then the day-14 card, open when the moment finishes.
   bool _wallPending = false;
+  bool _dayFourteenPending = false;
 
   @override
   void initState() {
@@ -104,9 +114,13 @@ class _HomeScreenState extends State<HomeScreen>
         }
       })
       ..addStatusListener((status) {
-        if (status == AnimationStatus.completed && _wallPending) {
-          _wallPending = false;
-          _openWall();
+        if (status != AnimationStatus.completed) return;
+        final wall = _wallPending;
+        final dayFourteen = _dayFourteenPending;
+        _wallPending = false;
+        _dayFourteenPending = false;
+        if (wall || dayFourteen) {
+          _openCelebrations(wall: wall, dayFourteen: dayFourteen);
         }
       });
   }
@@ -147,11 +161,51 @@ class _HomeScreenState extends State<HomeScreen>
     _fullTapDue = true;
     _wallTaps = wall;
     _wallPending = wall;
+    _dayFourteenPending = c.home?.showDayFourteen == true && !_dayFourteenOpen;
     _moment.duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : _momentLength;
     // Not awaited: the status listener opens the day-4 screen at the end.
     _moment.forward(from: 0);
+  }
+
+  /// The wall screen first (if due), then the day-14 card (if due).
+  Future<void> _openCelebrations({
+    required bool wall,
+    required bool dayFourteen,
+  }) async {
+    if (wall) await _openWall();
+    if (dayFourteen && mounted) await _openDayFourteen();
+  }
+
+  Future<void> _openDayFourteen() async {
+    final c = StickScope.of(context);
+    final home = c.home;
+    final snap = c.snapshot;
+    if (!mounted ||
+        _dayFourteenOpen ||
+        home == null ||
+        snap == null ||
+        !home.showDayFourteen) {
+      return;
+    }
+    _dayFourteenOpen = true;
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => Day14Screen(
+            habit: snap.habit,
+            text: shareTextFor(
+              habit: snap.habit,
+              quitDay: home.wallKnown ? home.quitTarget : null,
+            ),
+            service: widget.shareService,
+          ),
+        ),
+      );
+    } finally {
+      _dayFourteenOpen = false;
+    }
   }
 
   Future<void> _openWall() async {

@@ -632,4 +632,13 @@ void main() {
       expect(c.snapshotOf(99), isNull);
     });
   });
+
+  test('markDayFourteenSeen stores it on the selected habit', () async {
+    await setup();
+    expect(c.snapshot!.habit.dayFourteenShown, false);
+    await c.markDayFourteenSeen();
+    expect(c.snapshot!.habit.dayFourteenShown, true);
+    final id = c.snapshot!.habit.id;
+    expect((await repo.load(id))!.habit.dayFourteenShown, true);
+  });
 }
