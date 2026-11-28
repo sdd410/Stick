@@ -27,20 +27,21 @@ Set<int> usableHabitIds({
 /// Below this day number, adding a habit shows the goal-hopping nudge.
 const nudgeBelowDay = 14;
 
-/// The newest non-archived habit whose current day is below
-/// [nudgeBelowDay], or null.
+/// The newest non-archived habit (createdAt, then id) when its current day
+/// is below [nudgeBelowDay], else null. Older habits don't count.
 Habit? nudgeHabit(List<Habit> habits, Map<int, HomeState> homes) {
-  Habit? best;
+  Habit? newest;
   for (final h in habits) {
     if (h.archived) continue;
-    final home = homes[h.id];
-    if (home == null || home.dayNumber >= nudgeBelowDay) continue;
-    if (best == null) {
-      best = h;
+    if (newest == null) {
+      newest = h;
       continue;
     }
-    final c = h.createdAt.compareTo(best.createdAt);
-    if (c > 0 || (c == 0 && h.id > best.id)) best = h;
+    final c = h.createdAt.compareTo(newest.createdAt);
+    if (c > 0 || (c == 0 && h.id > newest.id)) newest = h;
   }
-  return best;
+  if (newest == null) return null;
+  final home = homes[newest.id];
+  if (home == null || home.dayNumber >= nudgeBelowDay) return null;
+  return newest;
 }

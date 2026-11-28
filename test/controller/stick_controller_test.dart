@@ -537,6 +537,25 @@ void main() {
       expect(pc.snapshot!.clips, isEmpty);
     });
 
+    test('a free user restoring an older habit keeps the current one usable; '
+        'Use this habit for free swaps', () async {
+      await two();
+      await pc.recordOwned(const OwnedPurchases());
+      final a = pc.habits.first.id; // older
+      final b = pc.habits.last.id;
+      await pc.setArchived(a, true);
+      expect(pc.usableHabitIds, {b});
+      await pc.setArchived(a, false);
+      expect(pc.homes.keys.toSet(), {a, b});
+      expect(pc.usableHabitIds, {b});
+      expect(pc.isReadOnly(a), isTrue);
+      expect(pc.selectedHabitId, b);
+      expect(sink.last.map((s) => s.habit.id), [b]);
+      await pc.setFreeHabit(a);
+      expect(pc.usableHabitIds, {a});
+      expect(pc.isReadOnly(b), isTrue);
+    });
+
     test('free users can archive; the other habit becomes usable', () async {
       await two();
       await pc.recordOwned(const OwnedPurchases());

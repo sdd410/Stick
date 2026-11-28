@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
 
-import '../../app.dart' show openPro;
 import '../../controller/stick_scope.dart';
-import '../../domain/tiers.dart';
 import '../../theme.dart';
 
-/// Archived habits, each with Restore. Restoring makes a second live habit,
-/// so it needs Pro; without it, Restore opens the Pro screen.
+/// Archived habits, each with Restore. Without Pro a restored habit comes
+/// back read-only; "Use this habit for free" on Home swaps which one is
+/// usable.
 class ArchivedScreen extends StatefulWidget {
   const ArchivedScreen({super.key});
 
@@ -19,11 +18,6 @@ class _ArchivedScreenState extends State<ArchivedScreen> {
 
   Future<void> _restore(int id) async {
     final c = StickScope.of(context);
-    final live = c.habits.where((h) => !h.archived).length;
-    if (live > 0 && !canUse(Feature.multipleHabits, c.entitlement)) {
-      await openPro(context, highlight: Feature.multipleHabits);
-      return;
-    }
     if (_busy) return;
     _busy = true;
     try {

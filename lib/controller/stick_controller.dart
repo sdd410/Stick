@@ -272,8 +272,8 @@ class StickController extends ChangeNotifier {
 
   /// Archives or restores a habit. Archiving stops its reminders (only
   /// usable habits get them) and moves the selection to the next live habit.
-  /// The last live habit can't be archived. Restoring isn't gated here: the
-  /// UI asks for Pro first.
+  /// The last live habit can't be archived. Anyone can restore; without Pro
+  /// the restored habit is read-only and the usable one stays usable.
   Future<void> setArchived(int habitId, bool archived) => _run(() async {
     final h = _habits.where((x) => x.id == habitId).firstOrNull;
     if (h == null || h.archived == archived) return;
@@ -295,6 +295,17 @@ class StickController extends ChangeNotifier {
         );
       }
     } else {
+      // Without Pro the restored habit comes back read-only. Pin the habit
+      // that is usable now first: otherwise the "oldest" default could make
+      // an older restored habit the usable one behind the user's back.
+      if (!entitlement.isPro) {
+        final current = usableHabitIds.firstOrNull;
+        if (current != null && current != _flags.freeHabitId) {
+          await _repo.setFlags(
+            (await _repo.flags()).copyWith(freeHabitId: current),
+          );
+        }
+      }
       await _repo.updateHabit(h.copyWith(archived: false));
     }
     await _refresh();

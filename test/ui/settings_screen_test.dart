@@ -500,14 +500,13 @@ void main() {
       expect(find.text('Read'), findsNothing);
     });
 
-    testWidgets('free users restoring a second habit get the Pro screen', (
-      t,
-    ) async {
+    testWidgets('free users can restore an archived habit; it comes back '
+        'read-only and the current habit stays usable', (t) async {
       usePro();
       await seed(t);
       await addSecond(t);
       await t.runAsync(() async {
-        await c.setArchived(2, true);
+        await c.setArchived(1, true); // the older habit, Walk
         // Pro ends: back to a free controller on the same data.
         c = StickController(
           repo: StickRepository(db),
@@ -517,12 +516,17 @@ void main() {
         );
         await c.open();
       });
+      expect(c.usableHabitIds, {2});
       await pump(t);
       await tapTile(t, 'Archived habits');
+      expect(find.text('Walk'), findsOneWidget);
       await t.tap(find.text('Restore'));
-      await t.pumpAndSettle();
-      expect(find.byType(ProScreen), findsOneWidget);
-      expect(c.homes.keys, [1]);
+      await settleAsync(t);
+      expect(find.byType(ProScreen), findsNothing);
+      expect(c.homes.keys.toSet(), {1, 2});
+      expect(c.usableHabitIds, {2});
+      expect(c.isReadOnly(1), isTrue);
+      expect(c.remindedHabitIds, {2});
     });
 
     testWidgets('a read-only habit hides edit, reminder time and reset', (

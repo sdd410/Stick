@@ -102,6 +102,17 @@ void main() {
     final habits = [h(1, day: 1), h(2, day: 5), h(3, day: 9, archived: true)];
     expect(nudgeHabit(habits, {1: home(30), 2: home(6)})?.id, 2);
     expect(nudgeHabit(habits, {1: home(30), 2: home(14)}), isNull);
-    expect(nudgeHabit(habits, {1: home(5), 2: home(14)})?.id, 1);
+    // Only the newest live habit counts: an older one below 14 does not.
+    expect(nudgeHabit(habits, {1: home(5), 2: home(14)}), isNull);
+  });
+
+  test('older habit below 14, newest at 20 -> no nudge', () {
+    final habits = [h(1, day: 1), h(2, day: 5)];
+    expect(nudgeHabit(habits, {1: home(5), 2: home(20)}), isNull);
+  });
+
+  test('an archived newest habit is skipped for the nudge', () {
+    final habits = [h(1, day: 1), h(2, day: 5, archived: true)];
+    expect(nudgeHabit(habits, {1: home(5)})?.id, 1);
   });
 }
