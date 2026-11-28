@@ -137,6 +137,10 @@ Future<void> openAddHabit(
 /// Lets a notification tap open screens without a BuildContext.
 final navigatorKey = GlobalKey<NavigatorState>();
 
+/// Bumped by a home-screen widget tap that asks for Home (the card design);
+/// the root then switches to the Home tab.
+final homeRequests = ValueNotifier<int>(0);
+
 /// Opens the replay from a tapped "paused" reminder. Does nothing if there is
 /// no navigator yet or no clips.
 Future<void> openReplayFromNotification(
@@ -225,7 +229,16 @@ class _RootState extends State<_Root> {
   final _tab = ValueNotifier<int>(0);
 
   @override
+  void initState() {
+    super.initState();
+    homeRequests.addListener(_showHome);
+  }
+
+  void _showHome() => _tab.value = 0;
+
+  @override
   void dispose() {
+    homeRequests.removeListener(_showHome);
     _tab.dispose();
     super.dispose();
   }

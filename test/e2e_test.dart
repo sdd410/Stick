@@ -297,6 +297,37 @@ void main() {
     expect(find.byKey(const Key('slide-knob')), findsNothing);
   });
 
+  testWidgets('a card-widget tap (stick://home) switches to Home', (t) async {
+    await t.runAsync(() async {
+      await c.open();
+      await c.createHabit(name: 'Walk', why: 'x', reminderMinutes: 1140);
+    });
+    final clicks = StreamController<Uri?>();
+    addTearDown(clicks.close);
+    await t.pumpWidget(
+      StickLifecycle(
+        controller: c,
+        files: ClipFiles(tmp),
+        recorder: _Recorder(),
+        launchPayload: () async => null,
+        playerFactory: _Player.new,
+        widgetClicks: clicks.stream,
+      ),
+    );
+    await settle(t);
+    int selected() =>
+        t.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex;
+    await t.tap(find.byType(NavigationDestination).at(1));
+    await settle(t);
+    expect(selected(), 1);
+    clicks.add(Uri.parse('stick://open'));
+    await settle(t);
+    expect(selected(), 1);
+    clicks.add(Uri.parse('stick://home?habit=${c.selectedHabitId}'));
+    await settle(t);
+    expect(selected(), 0);
+  });
+
   group('launched by a reminder tap', () {
     Future<void> boot(WidgetTester t, String? payload) async {
       await t.runAsync(() async {

@@ -8,4 +8,11 @@
     <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
         <item name="android:windowBackground">@color/stick_background</item>
     </style>
+    <!-- The widget's habit picker. Dark bars; the screen pads itself for insets. -->
+    <style name="StickWidgetConfigureTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/stick_background</item>
+        <item name="android:statusBarColor">@color/stick_background</item>
+        <item name="android:navigationBarColor">@color/stick_background</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
 </resources>

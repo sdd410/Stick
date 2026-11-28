@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- updatePeriodMillis: 3 h, inexact, so the lime clears soon after the 3 am
+     day change without an alarm permission. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:configure="com.th3on3guy.stick.StickWidgetConfigureActivity"
+    android:description="@string/widget_desc_card"
+    android:initialLayout="@layout/widget_card"
+    android:minWidth="250dp"
+    android:minHeight="110dp"
+    android:previewImage="@drawable/widget_preview_e"
+    android:previewLayout="@layout/widget_card"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:updatePeriodMillis="10800000"
+    android:widgetCategory="home_screen"
+    android:widgetFeatures="reconfigurable" />

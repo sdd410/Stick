@@ -218,6 +218,10 @@ class StickController extends ChangeNotifier {
           usable: usableHabitIds,
           pro: canUse(Feature.homeWidget, entitlement),
           today: _today,
+          checkIns: {
+            for (final e in _snapshots.entries)
+              e.key: [for (final c in e.value.currentCheckIns) c.day],
+          },
         ),
       );
     } catch (e, st) {

@@ -94,6 +94,17 @@ class _StickLifecycleState extends State<StickLifecycle>
   }
 
   Future<void> _onWidgetUri(Uri? uri) async {
+    if (isHomeWidgetUri(uri)) {
+      // The card design: show its habit on Home.
+      await widget.ready;
+      final c = widget.controller;
+      final id = homeHabitOf(uri);
+      if (id != null && c.selectedHabitId != id && c.canCheckIn(id)) {
+        await c.selectHabit(id);
+      }
+      homeRequests.value++;
+      return;
+    }
     if (!isProWidgetUri(uri)) return;
     await widget.ready;
     final ctx = navigatorKey.currentContext;

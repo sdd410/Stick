@@ -4,5 +4,7 @@
     <color name="ic_launcher_background">#c6ff3d</color>
     <color name="stick_lime">#c6ff3d</color>
     <color name="stick_widget_text">#ffffff</color>
-    <color name="stick_widget_muted">#a0a0b0</color>
+    <color name="stick_widget_muted">#bfffffff</color>
+    <color name="stick_widget_border">#2a2a38</color>
+    <color name="stick_grey">#8a8a98</color>
 </resources>

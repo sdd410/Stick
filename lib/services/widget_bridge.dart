@@ -12,7 +12,10 @@ class WidgetHabit {
     required this.emoji,
     required this.name,
     required this.label,
+    required this.day,
+    required this.next,
     required this.doneDay,
+    this.checkIns = const [],
   });
 
   final int id;
@@ -22,16 +25,29 @@ class WidgetHabit {
   /// "Day N", as Home shows it.
   final String label;
 
+  /// N from [label], for the big-number and ring designs.
+  final int day;
+
+  /// The next milestone above [day] (see [nextMilestone]), for the ring.
+  final int next;
+
   /// Today's day key when checked in today, else null. The widget compares
   /// it with its own today, so the lime clears after 3 am without the app.
   final DayKey? doneDay;
+
+  /// The current attempt's check-in days in the last 7 days, oldest first,
+  /// for the week design (the widget works out this week and today itself).
+  final List<DayKey> checkIns;
 
   Map<String, Object?> toJson() => {
     'id': id,
     'emoji': emoji,
     'name': name,
     'label': label,
+    'day': day,
+    'next': next,
     'doneDay': doneDay,
+    'checkIns': checkIns,
   };
 }
 
@@ -51,13 +67,34 @@ class WidgetPayload {
   });
 }
 
+/// The ring's target: 7, 14, 21, 30, 60, 100, then every +100, always
+/// above [day].
+int nextMilestone(int day) {
+  const steps = [7, 14, 21, 30, 60, 100];
+  for (final m in steps) {
+    if (m > day) return m;
+  }
+  return (day ~/ 100 + 1) * 100;
+}
+
+/// [checkIns] holds each habit's current-attempt check-in days.
 WidgetPayload widgetPayloadFor({
   required List<Habit> habits,
   required Map<int, HomeState> homes,
   required Set<int> usable,
   required bool pro,
   required DayKey today,
+  Map<int, List<DayKey>> checkIns = const {},
 }) {
+  final from = addDays(today, -6);
+  List<DayKey> recent(int id) {
+    final days = {
+      for (final d in checkIns[id] ?? const <DayKey>[])
+        if (d.compareTo(from) >= 0 && d.compareTo(today) <= 0) d,
+    }.toList()..sort();
+    return days;
+  }
+
   return WidgetPayload(
     pro: pro,
     habits: [
@@ -68,7 +105,10 @@ WidgetPayload widgetPayloadFor({
             emoji: h.emoji,
             name: h.name,
             label: 'Day ${homes[h.id]!.dayNumber}',
+            day: homes[h.id]!.dayNumber,
+            next: nextMilestone(homes[h.id]!.dayNumber),
             doneDay: homes[h.id]!.checkedInToday ? today : null,
+            checkIns: recent(h.id),
           ),
     ],
   );
@@ -91,15 +131,35 @@ class HomeWidgetSink implements WidgetSink {
   const HomeWidgetSink();
 
   static const dataKey = 'stick';
-  static const androidName = 'StickWidgetProvider';
+
+  /// One provider per design (A compact, B big number, C week, D ring,
+  /// E card). A keeps the original class so placed widgets keep working.
+  static const androidNames = [
+    'StickWidgetProvider',
+    'StickBigWidgetProvider',
+    'StickWeekWidgetProvider',
+    'StickRingWidgetProvider',
+    'StickCardWidgetProvider',
+  ];
 
   @override
   Future<void> push(WidgetPayload p) async {
     await HomeWidget.saveWidgetData<String>(dataKey, p.encode());
-    await HomeWidget.updateWidget(androidName: androidName);
+    for (final name in androidNames) {
+      await HomeWidget.updateWidget(androidName: name);
+    }
   }
 }
 
 /// True when a widget tap URI asks for the Pro screen (`stick://pro`).
 bool isProWidgetUri(Uri? uri) =>
     uri != null && uri.scheme == 'stick' && uri.host == 'pro';
+
+/// True when a widget tap asks for Home (`stick://home`, the card design).
+bool isHomeWidgetUri(Uri? uri) =>
+    uri != null && uri.scheme == 'stick' && uri.host == 'home';
+
+/// The habit a `stick://home?habit=N` tap wants on Home, else null.
+int? homeHabitOf(Uri? uri) => isHomeWidgetUri(uri)
+    ? int.tryParse(uri!.queryParameters['habit'] ?? '')
+    : null;

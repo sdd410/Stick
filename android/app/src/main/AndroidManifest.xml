@@ -48,10 +48,12 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
-        <!-- Home-screen widget (Pro). Reads the app's local prefs only. -->
+        <!-- Home-screen widgets (Pro), five designs. They read the app's local
+             prefs only. StickWidgetProvider (design A) keeps its old name. -->
         <receiver
             android:name=".StickWidgetProvider"
-            android:exported="false">
+            android:exported="false"
+            android:label="@string/widget_name_compact">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
             </intent-filter>
@@ -59,11 +61,55 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/stick_widget_info"/>
         </receiver>
+        <receiver
+            android:name=".StickBigWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_name_big">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/stick_widget_big_info"/>
+        </receiver>
+        <receiver
+            android:name=".StickWeekWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_name_week">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/stick_widget_week_info"/>
+        </receiver>
+        <receiver
+            android:name=".StickRingWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_name_ring">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/stick_widget_ring_info"/>
+        </receiver>
+        <receiver
+            android:name=".StickCardWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_name_card">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/stick_widget_card_info"/>
+        </receiver>
         <activity
             android:name=".StickWidgetConfigureActivity"
             android:exported="true"
             android:excludeFromRecents="true"
-            android:theme="@android:style/Theme.Material.NoActionBar">
+            android:theme="@style/StickWidgetConfigureTheme">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/>
             </intent-filter>
