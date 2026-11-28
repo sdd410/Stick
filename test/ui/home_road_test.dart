@@ -197,6 +197,7 @@ class _Fake extends StickController {
   @override
   Snapshot? get snapshot => Snapshot(
     habit: Habit(
+      id: 1,
       name: 'Walk',
       tiny: null,
       why: 'x',
@@ -207,11 +208,7 @@ class _Fake extends StickController {
     ended: const [],
     allCheckIns: const [],
     clips: const [],
-    flags: const Flags(
-      day4Celebrated: false,
-      lastWeeklyReplayDayNumber: null,
-      homeStyle: HomeStyle.bigNumber,
-    ),
+    flags: const Flags(homeStyle: HomeStyle.bigNumber),
   );
   @override
   bool get loaded => true;

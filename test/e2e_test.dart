@@ -188,7 +188,10 @@ void main() {
     await checkIn(t);
     await goTo(t, DateTime(2026, 11, 26, 12));
     await checkIn(t);
-    // Day 4 was celebrated in attempt 1, so no second celebration.
+    // The moment is once per attempt, so attempt 2 gets it again.
+    expect(find.text('Day 4. You made it past the drop-off.'), findsOneWidget);
+    await t.tap(find.text('Keep going'));
+    await t.pumpAndSettle();
     expect(find.text('Day 4. You made it past the drop-off.'), findsNothing);
     await goTo(t, DateTime(2026, 11, 27, 12));
     expect(

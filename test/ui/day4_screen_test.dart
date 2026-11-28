@@ -70,6 +70,6 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Day 4. You made it past the drop-off.'), findsNothing);
     expect(c.home!.showDay4, isFalse);
-    expect(c.snapshot!.flags.day4Celebrated, isTrue);
+    expect(c.snapshot!.current.wallCelebrated, isTrue);
   });
 }

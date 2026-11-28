@@ -1,4 +1,5 @@
 import 'day_clock.dart';
+import 'entitlement.dart';
 import 'onboarding.dart';
 
 /// Marker so `copyWith` can tell "not passed" from an explicit null.
@@ -6,6 +7,7 @@ const Object _keep = Object();
 
 class Habit {
   const Habit({
+    required this.id,
     required this.name,
     required this.tiny,
     required this.why,
@@ -15,8 +17,14 @@ class Habit {
     this.templateId,
     this.quizQuitDay,
     this.quizReason,
+    this.archived = false,
+    this.position = 0,
+    this.lastWeeklyReplayDayNumber,
+    this.dayFourteenShown = false,
   });
 
+  /// Assigned by the repository; pass 0 when creating.
+  final int id;
   final String name;
   final String? tiny;
   final String why;
@@ -31,7 +39,18 @@ class Habit {
   final QuitDayAnswer? quizQuitDay;
   final QuitReason? quizReason;
 
+  /// Left Home and stopped its reminders; its history stays.
+  final bool archived;
+
+  /// Order in the habit list (lowest first).
+  final int position;
+
+  /// The day number the weekly replay was last shown on (per attempt).
+  final int? lastWeeklyReplayDayNumber;
+  final bool dayFourteenShown;
+
   Habit copyWith({
+    int? id,
     String? name,
     Object? tiny = _keep,
     String? why,
@@ -41,7 +60,12 @@ class Habit {
     Object? templateId = _keep,
     Object? quizQuitDay = _keep,
     Object? quizReason = _keep,
+    bool? archived,
+    int? position,
+    Object? lastWeeklyReplayDayNumber = _keep,
+    bool? dayFourteenShown,
   }) => Habit(
+    id: id ?? this.id,
     name: name ?? this.name,
     tiny: identical(tiny, _keep) ? this.tiny : tiny as String?,
     why: why ?? this.why,
@@ -57,11 +81,18 @@ class Habit {
     quizReason: identical(quizReason, _keep)
         ? this.quizReason
         : quizReason as QuitReason?,
+    archived: archived ?? this.archived,
+    position: position ?? this.position,
+    lastWeeklyReplayDayNumber: identical(lastWeeklyReplayDayNumber, _keep)
+        ? this.lastWeeklyReplayDayNumber
+        : lastWeeklyReplayDayNumber as int?,
+    dayFourteenShown: dayFourteenShown ?? this.dayFourteenShown,
   );
 
   @override
   bool operator ==(Object other) =>
       other is Habit &&
+      other.id == id &&
       other.name == name &&
       other.tiny == tiny &&
       other.why == why &&
@@ -70,10 +101,15 @@ class Habit {
       other.emoji == emoji &&
       other.templateId == templateId &&
       other.quizQuitDay == quizQuitDay &&
-      other.quizReason == quizReason;
+      other.quizReason == quizReason &&
+      other.archived == archived &&
+      other.position == position &&
+      other.lastWeeklyReplayDayNumber == lastWeeklyReplayDayNumber &&
+      other.dayFourteenShown == dayFourteenShown;
 
   @override
   int get hashCode => Object.hash(
+    id,
     name,
     tiny,
     why,
@@ -83,6 +119,10 @@ class Habit {
     templateId,
     quizQuitDay,
     quizReason,
+    archived,
+    position,
+    lastWeeklyReplayDayNumber,
+    dayFourteenShown,
   );
 }
 
@@ -95,6 +135,7 @@ class Attempt {
     this.resumedDay,
     this.finalDay,
     this.endedDay,
+    this.wallCelebrated = false,
   });
 
   final int number;
@@ -105,6 +146,9 @@ class Attempt {
   final int? finalDay;
   final DayKey? endedDay;
 
+  /// The "past your wall" moment was shown for this attempt.
+  final bool wallCelebrated;
+
   Attempt copyWith({
     int? number,
     DayKey? startDay,
@@ -113,6 +157,7 @@ class Attempt {
     Object? resumedDay = _keep,
     Object? finalDay = _keep,
     Object? endedDay = _keep,
+    bool? wallCelebrated,
   }) => Attempt(
     number: number ?? this.number,
     startDay: startDay ?? this.startDay,
@@ -125,6 +170,7 @@ class Attempt {
         : resumedDay as DayKey?,
     finalDay: identical(finalDay, _keep) ? this.finalDay : finalDay as int?,
     endedDay: identical(endedDay, _keep) ? this.endedDay : endedDay as DayKey?,
+    wallCelebrated: wallCelebrated ?? this.wallCelebrated,
   );
 
   @override
@@ -136,7 +182,8 @@ class Attempt {
       other.firstMissDay == firstMissDay &&
       other.resumedDay == resumedDay &&
       other.finalDay == finalDay &&
-      other.endedDay == endedDay;
+      other.endedDay == endedDay &&
+      other.wallCelebrated == wallCelebrated;
 
   @override
   int get hashCode => Object.hash(
@@ -147,6 +194,7 @@ class Attempt {
     resumedDay,
     finalDay,
     endedDay,
+    wallCelebrated,
   );
 }
 
@@ -238,55 +286,82 @@ enum CheckInMode { slide, tap }
 
 class Flags {
   const Flags({
-    required this.day4Celebrated,
-    required this.lastWeeklyReplayDayNumber,
     required this.homeStyle,
     this.checkInMode = CheckInMode.slide,
     this.tipsSeen = false,
+    this.selectedHabitId,
+    this.freeHabitId,
+    this.proSource,
+    this.proCheckedAt,
   });
 
-  final bool day4Celebrated;
-  final int? lastWeeklyReplayDayNumber;
   final HomeStyle homeStyle;
   final CheckInMode checkInMode;
 
   /// The one-time Home tips were dismissed.
   final bool tipsSeen;
 
+  /// The habit Home shows, or null when there is none.
+  final int? selectedHabitId;
+
+  /// The habit that stays usable when Pro ends.
+  final int? freeHabitId;
+
+  /// The last stored Pro result (null = free) and when Play confirmed it.
+  final ProSource? proSource;
+  final DateTime? proCheckedAt;
+
   Flags copyWith({
-    bool? day4Celebrated,
-    Object? lastWeeklyReplayDayNumber = _keep,
     HomeStyle? homeStyle,
     CheckInMode? checkInMode,
     bool? tipsSeen,
+    Object? selectedHabitId = _keep,
+    Object? freeHabitId = _keep,
+    Object? proSource = _keep,
+    Object? proCheckedAt = _keep,
   }) => Flags(
-    day4Celebrated: day4Celebrated ?? this.day4Celebrated,
-    lastWeeklyReplayDayNumber: identical(lastWeeklyReplayDayNumber, _keep)
-        ? this.lastWeeklyReplayDayNumber
-        : lastWeeklyReplayDayNumber as int?,
     homeStyle: homeStyle ?? this.homeStyle,
     checkInMode: checkInMode ?? this.checkInMode,
     tipsSeen: tipsSeen ?? this.tipsSeen,
+    selectedHabitId: identical(selectedHabitId, _keep)
+        ? this.selectedHabitId
+        : selectedHabitId as int?,
+    freeHabitId: identical(freeHabitId, _keep)
+        ? this.freeHabitId
+        : freeHabitId as int?,
+    proSource: identical(proSource, _keep)
+        ? this.proSource
+        : proSource as ProSource?,
+    proCheckedAt: identical(proCheckedAt, _keep)
+        ? this.proCheckedAt
+        : proCheckedAt as DateTime?,
   );
 
   @override
   bool operator ==(Object other) =>
       other is Flags &&
-      other.day4Celebrated == day4Celebrated &&
-      other.lastWeeklyReplayDayNumber == lastWeeklyReplayDayNumber &&
       other.homeStyle == homeStyle &&
       other.checkInMode == checkInMode &&
-      other.tipsSeen == tipsSeen;
+      other.tipsSeen == tipsSeen &&
+      other.selectedHabitId == selectedHabitId &&
+      other.freeHabitId == freeHabitId &&
+      other.proSource == proSource &&
+      other.proCheckedAt == proCheckedAt;
 
   @override
   int get hashCode => Object.hash(
-    day4Celebrated,
-    lastWeeklyReplayDayNumber,
     homeStyle,
     checkInMode,
     tipsSeen,
+    selectedHabitId,
+    freeHabitId,
+    proSource,
+    proCheckedAt,
   );
 }
+
+/// The flags of a database without a flags row.
+const defaultFlags = Flags(homeStyle: HomeStyle.bigNumber);
 
 enum RescueReason { none, quitDay, paused, afterMiss }
 

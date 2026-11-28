@@ -7,6 +7,7 @@ const today = '2026-11-20';
 String d(int offset) => addDays(today, offset);
 
 final habit = Habit(
+  id: 1,
   name: 'Run',
   tiny: null,
   why: 'health',
@@ -46,11 +47,7 @@ Clip clip(int dayNumber) => Clip(
   attempt: 1,
 );
 
-const noFlags = Flags(
-  day4Celebrated: false,
-  lastWeeklyReplayDayNumber: null,
-  homeStyle: HomeStyle.bigNumber,
-);
+const noFlags = Flags(homeStyle: HomeStyle.bigNumber);
 
 HomeState compute({
   Attempt? a,
@@ -58,8 +55,9 @@ HomeState compute({
   List<CheckIn> checkIns = const [],
   List<Clip> clips = const [],
   Flags flags = noFlags,
+  Habit? h,
 }) => computeHomeState(
-  habit: habit,
+  habit: h ?? habit,
   attempt: a ?? attempt(startDay: today),
   previous: previous,
   checkIns: checkIns,
@@ -181,18 +179,14 @@ void main() {
     expect(s.lastQuitDay, 5);
   });
 
-  test('day 4 celebration once', () {
+  test('day 4 celebration once per attempt', () {
     final a = attempt(startDay: d(-4));
     final cis = checks([-4, -3]);
     expect(compute(a: a, checkIns: cis).showDay4, false);
     final four = checks([-4, -3, -2]);
     expect(compute(a: a, checkIns: four).showDay4, true);
     expect(
-      compute(
-        a: a,
-        checkIns: four,
-        flags: noFlags.copyWith(day4Celebrated: true),
-      ).showDay4,
+      compute(a: a.copyWith(wallCelebrated: true), checkIns: four).showDay4,
       false,
     );
   });
@@ -210,7 +204,7 @@ void main() {
         a: a,
         checkIns: six,
         clips: [clip(1)],
-        flags: noFlags.copyWith(lastWeeklyReplayDayNumber: 7),
+        h: habit.copyWith(lastWeeklyReplayDayNumber: 7),
       ).weeklyReplayDue,
       false,
     );

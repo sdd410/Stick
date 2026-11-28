@@ -10,6 +10,7 @@ String d(int offset) => addDays(today, offset);
 
 // Reminder at 19:00.
 Habit habit({String? tiny, int minutes = 1140}) => Habit(
+  id: 1,
   name: 'Run',
   tiny: tiny,
   why: 'health',
@@ -27,11 +28,7 @@ Clip clip() => Clip(
   attempt: 1,
 );
 
-const flags = Flags(
-  day4Celebrated: false,
-  lastWeeklyReplayDayNumber: null,
-  homeStyle: HomeStyle.bigNumber,
-);
+const flags = Flags(homeStyle: HomeStyle.bigNumber);
 
 Snapshot snap({
   Habit? h,

@@ -50,11 +50,12 @@ HomeState computeHomeState({
     rescue: rescue,
     quitTarget: attempt.quitTarget,
     lastQuitDay: previous?.firstMissDay,
-    showDay4: !flags.day4Celebrated && dayNumber >= 4,
+    // Until the "past your wall" moment replaces it: once per attempt.
+    showDay4: !attempt.wallCelebrated && dayNumber >= 4,
     weeklyReplayDue:
         clips.isNotEmpty &&
         dayNumber % 7 == 0 &&
-        flags.lastWeeklyReplayDayNumber != dayNumber,
+        habit.lastWeeklyReplayDayNumber != dayNumber,
     clipPrompt:
         (dayNumber == 7 || dayNumber == 14 || dayNumber == 21) &&
         !clips.any(

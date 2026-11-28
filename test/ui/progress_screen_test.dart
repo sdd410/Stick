@@ -69,6 +69,7 @@ void main() {
     );
     final snap = Snapshot(
       habit: Habit(
+        id: 1,
         name: name,
         tiny: null,
         why: 'x',
@@ -84,11 +85,7 @@ void main() {
           const CheckIn(day: '2026-11-10', attempt: 2, tiny: false),
       ],
       clips: clips,
-      flags: const Flags(
-        day4Celebrated: false,
-        lastWeeklyReplayDayNumber: null,
-        homeStyle: HomeStyle.bigNumber,
-      ),
+      flags: const Flags(homeStyle: HomeStyle.bigNumber),
     );
     final h = HomeState(
       attemptNumber: 2,

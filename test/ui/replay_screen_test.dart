@@ -103,6 +103,7 @@ HomeState home7({bool due = true}) => HomeState(
 
 Snapshot snapWith(List<Clip> clips) => Snapshot(
   habit: Habit(
+    id: 1,
     name: 'Walk',
     tiny: null,
     why: 'Be healthier',
@@ -113,11 +114,7 @@ Snapshot snapWith(List<Clip> clips) => Snapshot(
   ended: const [],
   allCheckIns: const [],
   clips: clips,
-  flags: const Flags(
-    day4Celebrated: false,
-    lastWeeklyReplayDayNumber: null,
-    homeStyle: HomeStyle.bigNumber,
-  ),
+  flags: const Flags(homeStyle: HomeStyle.bigNumber),
 );
 
 /// Navigation is async (dispose, load), so give the microtasks a few turns.

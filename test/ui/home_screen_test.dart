@@ -103,6 +103,7 @@ Snapshot snap({
   bool tipsSeen = true,
 }) => Snapshot(
   habit: Habit(
+    id: 1,
     name: name,
     tiny: tiny,
     why: why,
@@ -116,8 +117,6 @@ Snapshot snap({
   allCheckIns: checkIns,
   clips: clips,
   flags: Flags(
-    day4Celebrated: false,
-    lastWeeklyReplayDayNumber: null,
     homeStyle: homeStyle,
     checkInMode: checkInMode,
     tipsSeen: tipsSeen,
