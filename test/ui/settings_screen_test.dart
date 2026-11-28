@@ -90,6 +90,10 @@ void main() {
                         log.add('open settings');
                         return true;
                       },
+                      openLink: (u) async {
+                        log.add('link $u');
+                        return true;
+                      },
                       onManageClips: () => log.add('manage clips'),
                       onPlayReplay: (headline) async =>
                           log.add('replay $headline'),
@@ -269,5 +273,19 @@ void main() {
     await t.pumpAndSettle();
     expect(log, isEmpty);
     expect(find.text('Yes, start fresh'), findsOneWidget);
+  });
+
+  testWidgets('Talk to the developer shows both rows', (t) async {
+    await seed(t);
+    await pump(t);
+    await t.scrollUntilVisible(find.text('Talk to the developer'), 200);
+    expect(find.text('💡 Suggest a feature'), findsOneWidget);
+    await t.scrollUntilVisible(find.text('📸 Instagram @th3_on3guy'), 100);
+    await t.tap(find.text('📸 Instagram @th3_on3guy'));
+    await t.pump();
+    expect(log, ['link https://www.instagram.com/th3_on3guy/']);
+    await t.tap(find.text('💡 Suggest a feature'));
+    await t.pumpAndSettle();
+    expect(find.text('What should Stick do next?'), findsWidgets);
   });
 }

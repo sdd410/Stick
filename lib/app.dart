@@ -15,6 +15,7 @@ import 'theme.dart';
 import 'ui/replay/clip_list_screen.dart';
 import 'ui/replay/clip_player.dart';
 import 'ui/replay/replay_screen.dart';
+import 'ui/contact/talk_screen.dart';
 import 'ui/home/home_screen.dart';
 import 'ui/intro/logo_intro.dart';
 import 'ui/progress/progress_screen.dart';
@@ -48,6 +49,13 @@ Future<void> openReplay(
       ),
     ),
   );
+}
+
+/// Opens "Talk to the developer". Settings, the Pro screen and the wall
+/// screen use it.
+void openTalkToDeveloper(BuildContext context) {
+  Navigator.of(context)
+      .push<void>(MaterialPageRoute(builder: (_) => const TalkScreen()));
 }
 
 /// Lets a notification tap open screens without a BuildContext.

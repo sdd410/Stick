@@ -5,8 +5,10 @@ import '../../controller/stick_controller.dart';
 import '../../controller/stick_scope.dart';
 import '../../domain/battery_tip.dart';
 import '../../domain/models.dart';
+import '../../services/contact.dart';
 import '../../services/device_info.dart';
 import '../../theme.dart';
+import '../contact/talk_screen.dart';
 import 'battery_tip_card.dart';
 
 const freshStartHeadline = 'Day 1 you said this. Still switching?';
@@ -18,6 +20,7 @@ class SettingsScreen extends StatefulWidget {
     this.onPlayReplay,
     this.readManufacturer = readDeviceManufacturer,
     this.openSystemSettings = openAppSettings,
+    this.openLink = openExternalLink,
   });
 
   /// Null hides "Manage clips" (no clip storage).
@@ -27,6 +30,7 @@ class SettingsScreen extends StatefulWidget {
   final Future<void> Function(String headline)? onPlayReplay;
   final Future<String> Function() readManufacturer;
   final OpenSystemSettings openSystemSettings;
+  final LinkOpener openLink;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -239,6 +243,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 onOpen: () => safeOpen(widget.openSystemSettings),
               ),
             ),
+          const Divider(height: 32),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Text(
+              'Talk to the developer',
+              style: TextStyle(color: StickColors.muted),
+            ),
+          ),
+          ListTile(
+            title: const Text('💡 Suggest a feature'),
+            onTap: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => TalkScreen(open: widget.openLink),
+              ),
+            ),
+          ),
+          ListTile(
+            title: const Text('📸 Instagram @th3_on3guy'),
+            onTap: () => widget.openLink(Uri.parse(instagramUrl)),
+          ),
           const Divider(height: 32),
           ListTile(title: const Text('Reset'), onTap: () => _reset(c)),
           ListTile(
