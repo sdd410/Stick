@@ -82,7 +82,16 @@ class ProService extends ChangeNotifier {
     } catch (e) {
       debugPrint('queryOwned failed: $e');
     }
-    if (owned != null) await _controller.recordOwned(owned);
+    if (owned == null) return null;
+    // Every answered query says whether a payment is still pending: Play
+    // drops failed UPI payments silently and confirms others while the app
+    // is closed, so the stream alone would leave "pending" stuck.
+    final pending = _store.pendingFound;
+    if (pending != _pending) {
+      _pending = pending;
+      notifyListeners();
+    }
+    await _controller.recordOwned(owned);
     return owned;
   }
 

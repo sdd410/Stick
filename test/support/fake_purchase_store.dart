@@ -24,6 +24,10 @@ class FakePurchaseStore implements PurchaseStore {
   /// What the next [queryOwned] returns; null = Play did not answer.
   OwnedPurchases? owned;
 
+  /// What [pendingFound] reports after a successful [queryOwned].
+  @override
+  bool pendingFound = false;
+
   final bought = <ProPlan>[];
   int queries = 0;
   int offerQueries = 0;

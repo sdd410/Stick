@@ -57,6 +57,11 @@ abstract class PurchaseStore {
   /// Null when Play did not answer: never treat that as "owns nothing".
   Future<OwnedPurchases?> queryOwned();
 
+  /// Whether the last successful [queryOwned] saw a pending Pro purchase.
+  /// Play drops a failed pending payment without any update, so this is how
+  /// a stale "pending" gets cleared.
+  bool get pendingFound;
+
   /// Starts Play's purchase flow. Monthly to yearly uses Play's
   /// subscription replacement.
   Future<void> buy(ProPlan plan);
@@ -124,6 +129,10 @@ class PlayPurchaseStore implements PurchaseStore {
   GooglePlayPurchaseDetails? _ownedSubscription;
   ProPlan? _buying;
   ProPlan? _ownedPlan;
+  bool _pendingFound = false;
+
+  @override
+  bool get pendingFound => _pendingFound;
 
   @override
   Stream<PurchaseUpdate> get updates => _updates.stream;
@@ -242,11 +251,17 @@ class PlayPurchaseStore implements PurchaseStore {
       final r = await android.queryPastPurchases().timeout(timeout);
       if (r.error != null) return null;
       var lifetime = false;
+      var pending = false;
       GooglePlayPurchaseDetails? sub;
       for (final p in r.pastPurchases) {
+        final state = p.billingClientPurchase.purchaseState;
         // Pending purchases never unlock.
-        if (p.billingClientPurchase.purchaseState !=
-            PurchaseStateWrapper.purchased) {
+        if (state != PurchaseStateWrapper.purchased) {
+          if (state == PurchaseStateWrapper.pending &&
+              (p.productID == subscriptionProductId ||
+                  p.productID == lifetimeProductId)) {
+            pending = true;
+          }
           continue;
         }
         if (p.pendingCompletePurchase) {
@@ -260,6 +275,7 @@ class PlayPurchaseStore implements PurchaseStore {
         if (p.productID == subscriptionProductId) sub = p;
       }
       _ownedSubscription = sub;
+      _pendingFound = pending;
       if (sub == null) _ownedPlan = null;
       return OwnedPurchases(
         lifetime: lifetime,

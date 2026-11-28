@@ -142,6 +142,42 @@ void main() {
     expect(b.onPressed, isNull);
   });
 
+  testWidgets('pending clears when a refresh finds Pro, and the note goes', (
+    t,
+  ) async {
+    final (c, pro) = await pump(t);
+    store.emit(ProPlan.yearly, PurchaseOutcome.pending);
+    await t.pumpAndSettle();
+    store.owned = const OwnedPurchases(subscription: ProPlan.yearly);
+    await t.runAsync(pro.refresh);
+    await t.pumpAndSettle();
+    expect(c.entitlement.source, ProSource.yearly);
+    expect(find.text('You have Stick Pro (Yearly)'), findsOneWidget);
+    expect(
+      find.text('Payment pending: Pro unlocks when Google confirms.'),
+      findsNothing,
+    );
+  });
+
+  testWidgets('a failed UPI payment re-enables buying after refresh', (
+    t,
+  ) async {
+    final (_, pro) = await pump(t);
+    store.emit(ProPlan.yearly, PurchaseOutcome.pending);
+    await t.pumpAndSettle();
+    store.owned = const OwnedPurchases();
+    await t.runAsync(pro.refresh);
+    await t.pumpAndSettle();
+    expect(
+      find.text('Payment pending: Pro unlocks when Google confirms.'),
+      findsNothing,
+    );
+    final b = t.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Start 7-day free trial'),
+    );
+    expect(b.onPressed, isNotNull);
+  });
+
   testWidgets('Pro users see their plan and Manage subscription', (t) async {
     await pump(t, owned: const OwnedPurchases(subscription: ProPlan.yearly));
     expect(find.text('You have Stick Pro (Yearly)'), findsOneWidget);

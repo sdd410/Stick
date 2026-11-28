@@ -77,6 +77,59 @@ void main() {
     expect(c.entitlement.isPro, isFalse);
   });
 
+  test('refresh with nothing pending clears a stuck pending', () async {
+    store.emit(ProPlan.yearly, PurchaseOutcome.pending);
+    await flush();
+    expect(pro.pending, isTrue);
+    // The UPI payment failed outside the app: Play just drops it.
+    store.owned = const OwnedPurchases();
+    store.pendingFound = false;
+    await pro.refresh();
+    expect(pro.pending, isFalse);
+    await pro.buy(ProPlan.yearly);
+    expect(store.bought, [ProPlan.yearly]);
+  });
+
+  test('refresh that still finds the pending purchase keeps pending', () async {
+    store.emit(ProPlan.yearly, PurchaseOutcome.pending);
+    await flush();
+    store.owned = const OwnedPurchases();
+    store.pendingFound = true;
+    await pro.refresh();
+    expect(pro.pending, isTrue);
+    await pro.buy(ProPlan.yearly);
+    expect(store.bought, isEmpty);
+  });
+
+  test('a pending purchase found on refresh shows pending', () async {
+    store.owned = const OwnedPurchases();
+    store.pendingFound = true;
+    await pro.refresh();
+    expect(pro.pending, isTrue);
+  });
+
+  test('a failed refresh leaves pending as it was', () async {
+    store.emit(ProPlan.yearly, PurchaseOutcome.pending);
+    await flush();
+    store.owned = null;
+    store.pendingFound = false;
+    await pro.refresh();
+    expect(pro.pending, isTrue);
+  });
+
+  test(
+    'UPI confirmed while away: refresh unlocks and clears pending',
+    () async {
+      store.emit(ProPlan.yearly, PurchaseOutcome.pending);
+      await flush();
+      store.owned = const OwnedPurchases(subscription: ProPlan.yearly);
+      store.pendingFound = false;
+      await pro.refresh();
+      expect(pro.pending, isFalse);
+      expect(c.entitlement.source, ProSource.yearly);
+    },
+  );
+
   test('purchased then refresh unlocks; canceled leaves it free', () async {
     store.emit(ProPlan.monthly, PurchaseOutcome.canceled);
     await flush();
