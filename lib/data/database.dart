@@ -263,6 +263,14 @@ class StickDatabase extends _$StickDatabase {
       ),
     );
 
+    // Already past day 14 before updating (any attempt, open or ended):
+    // no late "Day 14" share card. Exactly 14 stays unmarked.
+    await customStatement(
+      'UPDATE habits SET day_fourteen_shown = 1 WHERE id IN ('
+      'SELECT habit_id FROM check_ins GROUP BY habit_id, attempt '
+      'HAVING COUNT(*) > 14)',
+    );
+
     await debugUpgradeFault?.call();
 
     final habit1 = await (select(

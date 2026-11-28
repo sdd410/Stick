@@ -2,7 +2,7 @@ import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:drift_dev/api/migrations_native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:stick/data/database.dart';
+import 'package:stick/data/database.dart' hide Habit;
 import 'package:stick/data/repository.dart';
 import 'package:stick/domain/models.dart';
 
@@ -98,16 +98,65 @@ void main() {
 
   /// Seeds schema 1, upgrades to 2 (checked against the current schema) and
   /// returns a repository on the upgraded database.
-  Future<StickRepository> upgraded({int openQuitTarget = 3}) async {
+  Future<StickRepository> upgraded({
+    int openQuitTarget = 3,
+    Future<void> Function(v1.DatabaseAtV1 old)? seedMore,
+  }) async {
     final schema = await verifier.schemaAt(1);
     final old = v1.DatabaseAtV1(schema.newConnection());
     await _seedV1(old, openQuitTarget: openQuitTarget);
+    await seedMore?.call(old);
     await old.close();
     final db = StickDatabase.forTesting(schema.newConnection());
     addTearDown(db.close);
     await verifier.migrateAndValidate(db, 2);
     return StickRepository(db);
   }
+
+  Future<void> addCheckIns(v1.DatabaseAtV1 old, int attempt, int n) async {
+    for (var i = 0; i < n; i++) {
+      await old
+          .into(old.checkIns)
+          .insert(
+            v1.CheckInsCompanion.insert(
+              day: '2026-12-${(i + 1).toString().padLeft(2, '0')}',
+              attempt: attempt,
+              tiny: 0,
+            ),
+          );
+    }
+  }
+
+  test('1→2 pre-marks a habit whose open attempt has more than 14', () async {
+    final repo = await upgraded(seedMore: (old) => addCheckIns(old, 2, 16));
+    final s = (await repo.load(1))!;
+    expect(s.currentCheckIns, hasLength(20));
+    expect(s.habit.dayFourteenShown, isTrue);
+  });
+
+  test('1→2 leaves a habit with exactly 14 check-ins unmarked', () async {
+    final repo = await upgraded(seedMore: (old) => addCheckIns(old, 2, 10));
+    final s = (await repo.load(1))!;
+    expect(s.currentCheckIns, hasLength(14));
+    expect(s.habit.dayFourteenShown, isFalse);
+  });
+
+  test('1→2 pre-marks when an ended attempt passed 14', () async {
+    final repo = await upgraded(seedMore: (old) => addCheckIns(old, 1, 16));
+    final s = (await repo.load(1))!;
+    expect(s.currentCheckIns, hasLength(4));
+    expect(s.habit.dayFourteenShown, isTrue);
+  });
+
+  test('1→2 keeps its own flag for one attempt of 14 + one of 14', () async {
+    final repo = await upgraded(
+      seedMore: (old) async {
+        await addCheckIns(old, 1, 14);
+        await addCheckIns(old, 2, 10);
+      },
+    );
+    expect((await repo.load(1))!.habit.dayFourteenShown, isFalse);
+  });
 
   test('1→2 keeps every row and moves it to habit 1', () async {
     final repo = await upgraded();
@@ -251,5 +300,23 @@ void main() {
     expect(await repo.habits(), isEmpty);
     expect(await repo.flags(), defaultFlags);
     expect(db.schemaVersion, 2);
+  });
+
+  test('a fresh install is not pre-marked as day-14 shown', () async {
+    final db = StickDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final repo = StickRepository(db);
+    final id = await repo.createHabit(
+      Habit(
+        id: 0,
+        name: 'Walk',
+        tiny: null,
+        why: 'x',
+        reminderMinutes: 480,
+        createdAt: DateTime(2026, 11, 20, 9),
+      ),
+      '2026-11-20',
+    );
+    expect((await repo.load(id))!.habit.dayFourteenShown, isFalse);
   });
 }
