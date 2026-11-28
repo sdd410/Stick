@@ -70,7 +70,10 @@ Entitlement effectiveEntitlement({
       return stored;
     case ProSource.monthly || ProSource.yearly:
       final at = stored.checkedAt;
-      if (at != null && now.difference(at) <= proOfflineGrace) return stored;
+      // A check time in the future means the clock moved: it proves
+      // nothing, so the subscriber waits for Play like an expired one.
+      final d = at == null ? null : now.difference(at);
+      if (d != null && !d.isNegative && d <= proOfflineGrace) return stored;
       return Entitlement(checkedAt: stored.checkedAt);
   }
 }

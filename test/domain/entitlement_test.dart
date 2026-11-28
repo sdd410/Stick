@@ -87,4 +87,27 @@ void main() {
     'ALL_PRO makes everyone a tester',
     () => expect(eff(Entitlement.free, allPro: true).source, ProSource.tester),
   );
+  test(
+    'a subscriber whose check time is in the future (clock set back '
+    'after a check, or set ahead to keep Pro) is free until Play answers',
+    () {
+      final ahead = Entitlement(
+        source: ProSource.yearly,
+        checkedAt: now.add(const Duration(days: 2)),
+      );
+      expect(eff(ahead).isPro, isFalse);
+      expect(eff(ahead).checkedAt, ahead.checkedAt);
+    },
+  );
+  test('lifetime with a future check time stays lifetime', () {
+    expect(
+      eff(
+        Entitlement(
+          source: ProSource.lifetime,
+          checkedAt: now.add(const Duration(days: 2)),
+        ),
+      ).source,
+      ProSource.lifetime,
+    );
+  });
 }
