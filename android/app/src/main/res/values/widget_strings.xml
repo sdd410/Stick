@@ -16,6 +16,7 @@
     <string name="widget_open">Open Stick</string>
     <string name="widget_not_yet">not yet</string>
     <string name="widget_done">done ✓</string>
+    <string name="widget_line_caption">Today\'s line</string>
     <string name="widget_check_in">Check in →</string>
     <string name="widget_done_pill">Done ✓</string>
     <string name="widget_pick_title">Which habit should this widget show?</string>

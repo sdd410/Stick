@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:stick/controller/stick_controller.dart';
 import 'package:stick/data/database.dart' as db_;
 import 'package:stick/data/repository.dart';
+import 'package:stick/domain/daily_lines.dart';
 import 'package:stick/domain/models.dart';
 import 'package:stick/services/widget_bridge.dart';
 
@@ -163,6 +164,31 @@ void main() {
     ]);
   });
 
+  test('lines hold the daily line for today-1 to today+7', () {
+    final p = widgetPayloadFor(
+      habits: [_habit(1, 'Walk')],
+      homes: {1: _home(day: 3)},
+      usable: {1},
+      pro: true,
+      today: today,
+    );
+    expect(p.lines.keys, [
+      '2026-11-27',
+      '2026-11-28',
+      '2026-11-29',
+      '2026-11-30',
+      '2026-12-01',
+      '2026-12-02',
+      '2026-12-03',
+      '2026-12-04',
+      '2026-12-05',
+    ]);
+    expect(p.lines[today], dailyLineFor(today));
+    expect(p.lines['2026-12-05'], dailyLineFor('2026-12-05'));
+    final json = jsonDecode(p.encode()) as Map<String, Object?>;
+    expect((json['lines'] as Map)[today], dailyLineFor(today));
+  });
+
   test('only stick://home?habit=N asks for Home with that habit', () {
     expect(homeHabitOf(Uri.parse('stick://home?habit=3')), 3);
     expect(homeHabitOf(Uri.parse('stick://home')), isNull);
@@ -241,6 +267,11 @@ void main() {
       final h = widgets.pushed.last.habits.single;
       expect(h.checkIns, ['2026-11-27']);
       expect(h.doneDay, '2026-11-27');
+      // Before 3 am, today's line is the previous day's.
+      final lines = widgets.pushed.last.lines;
+      expect(lines['2026-11-27'], dailyLineFor('2026-11-27'));
+      expect(lines.keys.first, '2026-11-26');
+      expect(lines.keys.last, '2026-12-04');
     });
 
     test('a failing widget sink never breaks an op', () async {

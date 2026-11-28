@@ -3,12 +3,16 @@ package com.th3on3guy.stick
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.SharedPreferences
+import android.content.res.Configuration
 import android.graphics.Typeface
 import android.net.Uri
+import android.os.Build
+import android.os.Bundle
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
+import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
 import es.antonborri.home_widget.HomeWidgetLaunchIntent
@@ -43,6 +47,20 @@ abstract class StickDesignProvider(private val design: Design) : HomeWidgetProvi
         }
     }
 
+    /** Below Android 12, resizing picks the growth tier here (12+ uses sized RemoteViews). */
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle,
+    ) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
+        appWidgetManager.updateAppWidget(
+            appWidgetId,
+            StickWidgets.render(context, appWidgetId, HomeWidgetPlugin.getData(context), design),
+        )
+    }
+
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         super.onDeleted(context, appWidgetIds)
         val edit = HomeWidgetPlugin.getData(context).edit()
@@ -67,6 +85,11 @@ object StickWidgets {
     private const val WHITE = 0xFFFFFFFF.toInt()
     private const val WHITE_MUTED = 0xBFFFFFFF.toInt()
     private const val DARK_MUTED = 0xBF0B0B12.toInt()
+    private const val LINE_WHITE = 0xE6FFFFFF.toInt()
+    private const val LINE_DARK = 0xE60B0B12.toInt()
+    private const val CAPTION_WHITE = 0x8CFFFFFF.toInt()
+    private const val CAPTION_DARK = 0x8C0B0B12.toInt()
+
 
     fun habitKey(appWidgetId: Int) = "widget_$appWidgetId"
 
@@ -133,8 +156,140 @@ object StickWidgets {
             ?: return RemoteViews(context.packageName, R.layout.widget_message)
                 .also { tap(context, it, "stick://open") }
 
-        val views = RemoteViews(context.packageName, design.layout)
         val done = !habit.isNull("doneDay") && habit.optString("doneDay") == todayKey()
+        val line = lineFor(data)
+        val t = growthOf(design)
+        // Extra blocks under (or inside) the design when it is stretched:
+        // line first, then this week's circles and the milestone bar. A
+        // design never repeats what it already shows.
+        fun build(dots: Dots?, bar: Boolean, withLine: Boolean): RemoteViews {
+            val v = bind(context, design.layout, design, habit, done)
+            // The launcher re-applies these on resize; start empty each time
+            // so blocks never pile up.
+            v.removeAllViews(R.id.widget_extras)
+            if (withLine && line != null) v.addView(R.id.widget_extras, lineBlock(context, line, done))
+            if (dots != null) v.addView(R.id.widget_extras, weekBlock(context, habit, done, dots))
+            if (bar) v.addView(R.id.widget_extras, barBlock(context, habit, done))
+            return v
+        }
+        val base = build(null, false, false)
+        val lineOnly = build(null, false, true)
+        val fullDots = if (t.week) Dots.NORMAL else null
+        val full = build(fullDots, t.bar, true)
+        val fullSmall = if (t.week) build(Dots.SMALL, t.bar, true) else full
+        val fullNoDots = if (t.week) build(null, t.bar, true) else full
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // The launcher picks the closest size that fits.
+            val sizes = linkedMapOf(
+                SizeF(0f, 0f) to base,
+                SizeF(0f, t.line) to lineOnly,
+                SizeF(0f, t.full) to fullNoDots,
+            )
+            if (t.week) {
+                sizes[SizeF(WEEK_SMALL_MIN_WIDTH_DP, t.full)] = fullSmall
+                sizes[SizeF(WEEK_MIN_WIDTH_DP, t.full)] = full
+            }
+            return RemoteViews(sizes)
+        }
+        val (w, h) = sizeDp(context, appWidgetId)
+        return when {
+            h >= t.full && (!t.week || w >= WEEK_MIN_WIDTH_DP) -> full
+            h >= t.full && w >= WEEK_SMALL_MIN_WIDTH_DP -> fullSmall
+            h >= t.full -> fullNoDots
+            h >= t.line -> lineOnly
+            else -> base
+        }
+    }
+
+    private enum class Dots(val layout: Int) {
+        NORMAL(R.layout.widget_block_week),
+        SMALL(R.layout.widget_block_week_small),
+    }
+
+    /**
+     * Heights (dp) from which a design adds the line ([line]) and then the
+     * rest ([full]), and which of the week ([week]) and bar ([bar]) blocks
+     * it may add. Each is the design's own content height plus the blocks
+     * (line ~90dp with up to 3 lines, week ~50dp, bar ~40dp), and never
+     * below the design's default size: one launcher row is up to ~130dp,
+     * two rows ~260dp (252dp on a Pixel-size Android 16 emulator).
+     */
+    private class Growth(val line: Float, val full: Float, val week: Boolean, val bar: Boolean)
+
+    private fun growthOf(design: Design) = when (design) {
+        Design.COMPACT -> Growth(line = 170f, full = 260f, week = true, bar = true)
+        Design.WEEK -> Growth(line = 170f, full = 210f, week = false, bar = true)
+        Design.BIG -> Growth(line = 260f, full = 350f, week = true, bar = true)
+        Design.RING -> Growth(line = 260f, full = 310f, week = true, bar = false)
+        Design.CARD -> Growth(line = 260f, full = 350f, week = true, bar = true)
+    }
+
+    /** Widths from which the 24dp and the 16dp week circles fit. */
+    private const val WEEK_MIN_WIDTH_DP = 232f
+    private const val WEEK_SMALL_MIN_WIDTH_DP = 190f
+
+    /** Width and height in dp (portrait: min width, max height). */
+    private fun sizeDp(context: Context, appWidgetId: Int): Pair<Float, Float> {
+        val o = AppWidgetManager.getInstance(context).getAppWidgetOptions(appWidgetId)
+        val portrait = context.resources.configuration.orientation ==
+            Configuration.ORIENTATION_PORTRAIT
+        val w = o.getInt(
+            if (portrait) AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH else AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH,
+            0,
+        )
+        val h = o.getInt(
+            if (portrait) AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT else AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,
+            0,
+        )
+        return w.toFloat() to h.toFloat()
+    }
+
+    private fun lineBlock(context: Context, line: String, done: Boolean): RemoteViews {
+        val v = RemoteViews(context.packageName, R.layout.widget_block_line)
+        v.setTextViewText(R.id.widget_line, "\u201C$line\u201D")
+        v.setTextColor(R.id.widget_line, if (done) LINE_DARK else LINE_WHITE)
+        v.setTextColor(R.id.widget_line_caption, if (done) CAPTION_DARK else CAPTION_WHITE)
+        return v
+    }
+
+    private fun weekBlock(context: Context, habit: JSONObject, done: Boolean, dots: Dots): RemoteViews {
+        val v = RemoteViews(context.packageName, dots.layout)
+        week(v, habit, done)
+        return v
+    }
+
+    private fun barBlock(context: Context, habit: JSONObject, done: Boolean): RemoteViews {
+        val v = RemoteViews(context.packageName, R.layout.widget_block_bar)
+        val day = habit.optInt("day", 1)
+        val next = habit.optInt("next", 7).coerceAtLeast(1)
+        v.setViewVisibility(R.id.widget_bar_dark, if (done) View.GONE else View.VISIBLE)
+        v.setViewVisibility(R.id.widget_bar_lime, if (done) View.VISIBLE else View.GONE)
+        v.setProgressBar(if (done) R.id.widget_bar_lime else R.id.widget_bar_dark, next, day.coerceIn(0, next), false)
+        v.setTextViewText(R.id.widget_ms_of, "$day of $next")
+        v.setTextViewText(R.id.widget_ms_left, "${next - day} to go")
+        val muted = if (done) DARK_MUTED else WHITE_MUTED
+        v.setTextColor(R.id.widget_ms_of, muted)
+        v.setTextColor(R.id.widget_ms_left, muted)
+        return v
+    }
+
+    /** The daily line for the widget's own today (3 am rule), else null. */
+    private fun lineFor(data: JSONObject?): String? {
+        val lines = data?.optJSONObject("lines") ?: return null
+        val key = todayKey()
+        if (!lines.has(key) || lines.isNull(key)) return null
+        return lines.optString(key).takeIf { it.isNotBlank() }
+    }
+
+    private fun bind(
+        context: Context,
+        layout: Int,
+        design: Design,
+        habit: JSONObject,
+        done: Boolean,
+    ): RemoteViews {
+        val views = RemoteViews(context.packageName, layout)
         val emoji = habit.optString("emoji")
         val name = habit.optString("name")
         val label = habit.optString("label")

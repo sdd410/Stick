@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:home_widget/home_widget.dart';
 
+import '../domain/daily_lines.dart';
 import '../domain/day_clock.dart';
 import '../domain/models.dart';
 
@@ -53,7 +54,11 @@ class WidgetHabit {
 
 /// Everything the widget needs, saved as JSON under the `stick` key.
 class WidgetPayload {
-  const WidgetPayload({required this.pro, required this.habits});
+  const WidgetPayload({
+    required this.pro,
+    required this.habits,
+    this.lines = const {},
+  });
 
   /// False shows "Stick Pro: tap to unlock".
   final bool pro;
@@ -61,9 +66,14 @@ class WidgetPayload {
   /// Live, usable habits in order (archived and read-only ones left out).
   final List<WidgetHabit> habits;
 
+  /// The daily line (as in the reminder) for today-1 to today+7, keyed by
+  /// day, so the large card picks its own today after 3 am without the app.
+  final Map<DayKey, String> lines;
+
   String encode() => jsonEncode({
     'pro': pro,
     'habits': [for (final h in habits) h.toJson()],
+    'lines': lines,
   });
 }
 
@@ -97,6 +107,10 @@ WidgetPayload widgetPayloadFor({
 
   return WidgetPayload(
     pro: pro,
+    lines: {
+      for (var i = -1; i <= 7; i++)
+        addDays(today, i): dailyLineFor(addDays(today, i)),
+    },
     habits: [
       for (final h in habits)
         if (!h.archived && usable.contains(h.id) && homes[h.id] != null)

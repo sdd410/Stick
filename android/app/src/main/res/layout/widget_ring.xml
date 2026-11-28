@@ -1,15 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- D: Stick · Milestone (2x2). One ring per state; render() shows one. -->
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_bg_dark">
+    android:background="@drawable/widget_bg_dark"
+    android:gravity="center"
+    android:orientation="vertical"
+    android:padding="16dp">
 
     <FrameLayout
         android:layout_width="104dp"
         android:layout_height="104dp"
-        android:layout_gravity="center">
+        android:layout_gravity="center_horizontal">
 
         <ProgressBar
             android:id="@+id/widget_ring_dark"
@@ -63,4 +66,11 @@
                 android:textStyle="bold" />
         </LinearLayout>
     </FrameLayout>
-</FrameLayout>
+
+    <!-- Growth blocks (line, week, milestone bar) when stretched. -->
+    <LinearLayout
+        android:id="@+id/widget_extras"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical" />
+</LinearLayout>
