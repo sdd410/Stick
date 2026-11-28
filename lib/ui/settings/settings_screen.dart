@@ -1,16 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 
-import '../../app.dart' show openPro;
+import '../../app.dart' show openAddHabit, openPro;
 import '../../controller/stick_controller.dart';
 import '../../controller/stick_scope.dart';
 import '../../domain/battery_tip.dart';
 import '../../domain/entitlement.dart';
 import '../../domain/models.dart';
+import '../../domain/tiers.dart';
+import '../../services/clip_files.dart';
 import '../../services/contact.dart';
 import '../../services/device_info.dart';
 import '../../theme.dart';
 import '../contact/talk_screen.dart';
+import '../habits/archived_screen.dart';
+import '../pro/pro_chip.dart';
 import 'battery_tip_card.dart';
 
 const freshStartHeadline = 'Day 1 you said this. Still switching?';
@@ -23,7 +27,19 @@ class SettingsScreen extends StatefulWidget {
     this.readManufacturer = readDeviceManufacturer,
     this.openSystemSettings = openAppSettings,
     this.openLink = openExternalLink,
+    this.files,
+    this.onRecordFirstClip,
+    this.onShowHome,
   });
+
+  /// Lets the goal-hopping nudge play a Day 1 message; null skips it.
+  final ClipFiles? files;
+
+  /// Passed to the setup flow of a new habit.
+  final Future<void> Function()? onRecordFirstClip;
+
+  /// Goes back to Home after "Add a habit".
+  final VoidCallback? onShowHome;
 
   /// Null hides "Manage clips" (no clip storage).
   final VoidCallback? onManageClips;
@@ -126,6 +142,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return ok == true;
   }
 
+  Future<void> _addHabit() => _guarded(
+    () => openAddHabit(
+      context,
+      files: widget.files,
+      onRecordFirstClip: widget.onRecordFirstClip,
+      onShowHome: widget.onShowHome,
+    ),
+  );
+
+  Future<void> _archive(StickController c, Habit h) => _guarded(() async {
+    final ok = await _confirm(
+      'Archive ${h.name}?',
+      'It leaves Home and its reminders stop. Its history stays, and you '
+          'can restore it from Settings.',
+      'Archive',
+    );
+    if (ok) await c.setArchived(h.id, true);
+  });
+
   Future<void> _reset(StickController c) => _guarded(() async {
     final ok = await _confirm(
       'Reset?',
@@ -182,6 +217,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (snap == null) return const Scaffold();
     final h = snap.habit;
     final style = snap.flags.homeStyle;
+    final readOnly = c.isReadOnly(h.id);
+    final canAdd = canUse(Feature.multipleHabits, c.entitlement);
+    final canArchive = c.homes.length >= 2;
+    final hasArchived = c.habits.any((x) => x.archived);
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
       body: ListView(
@@ -196,20 +235,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onTap: () => openPro(context),
           ),
           ListTile(
-            title: const Text('Edit habit'),
-            subtitle: Text(h.name),
-            onTap: () => _editHabit(c, h),
-          ),
-          ListTile(
-            title: const Text('Reminder time'),
-            subtitle: Text(
-              TimeOfDay(
-                hour: h.reminderMinutes ~/ 60,
-                minute: h.reminderMinutes % 60,
-              ).format(context),
+            title: Row(
+              children: [
+                const Text('Add a habit'),
+                if (!canAdd) ...[const SizedBox(width: 8), const ProChip()],
+              ],
             ),
-            onTap: () => _pickTime(c, h),
+            onTap: _addHabit,
           ),
+          if (!readOnly) ...[
+            ListTile(
+              title: const Text('Edit habit'),
+              subtitle: Text(h.name),
+              onTap: () => _editHabit(c, h),
+            ),
+            ListTile(
+              title: const Text('Reminder time'),
+              subtitle: Text(
+                TimeOfDay(
+                  hour: h.reminderMinutes ~/ 60,
+                  minute: h.reminderMinutes % 60,
+                ).format(context),
+              ),
+              onTap: () => _pickTime(c, h),
+            ),
+          ],
           if (widget.onManageClips != null)
             ListTile(
               title: const Text('Manage clips'),
@@ -280,7 +330,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onTap: () => widget.openLink(Uri.parse(instagramUrl)),
           ),
           const Divider(height: 32),
-          ListTile(title: const Text('Reset'), onTap: () => _reset(c)),
+          if (canArchive)
+            ListTile(
+              title: const Text('Archive this habit'),
+              subtitle: Text(h.name),
+              onTap: () => _archive(c, h),
+            ),
+          if (hasArchived)
+            ListTile(
+              title: const Text('Archived habits'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(builder: (_) => const ArchivedScreen()),
+              ),
+            ),
+          if (!readOnly)
+            ListTile(title: const Text('Reset'), onTap: () => _reset(c)),
           ListTile(
             title: const Text('Fresh start'),
             onTap: () => _freshStart(c),

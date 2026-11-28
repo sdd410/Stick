@@ -3,14 +3,17 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../app.dart' show openPro;
 import '../../controller/stick_controller.dart';
 import '../../controller/stick_scope.dart';
 import '../../data/repository.dart' show Snapshot;
 import '../../domain/models.dart' hide Clip;
 import '../../domain/onboarding.dart';
+import '../../domain/tiers.dart';
 import '../../domain/week_strip.dart';
 import '../../theme.dart';
 import '../celebration/wall_screen.dart';
+import '../habits/habit_switcher.dart';
 import 'home_big_number.dart';
 import 'home_road.dart';
 import 'slide_to_check_in.dart';
@@ -55,8 +58,8 @@ class _HomeScreenState extends State<HomeScreen>
     with SingleTickerProviderStateMixin {
   // Blocks a second check-in while the first is still running.
   bool _busy = false;
-  // The weekly replay opens at most once per screen.
-  bool _weeklyHandled = false;
+  // The weekly replay opens at most once per screen for each habit.
+  final _weeklyHandled = <int>{};
   // The wall screen is open or about to be; blocks a second push.
   bool _wallOpen = false;
 
@@ -116,16 +119,17 @@ class _HomeScreenState extends State<HomeScreen>
 
   void _maybeOpenWeeklyReplay(
     StickController c,
+    int habitId,
     HomeState home,
     bool hasClips,
   ) {
-    if (_weeklyHandled ||
+    if (_weeklyHandled.contains(habitId) ||
         !home.weeklyReplayDue ||
         !hasClips ||
         widget.onPlayReplay == null) {
       return;
     }
-    _weeklyHandled = true;
+    _weeklyHandled.add(habitId);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       widget.onPlayReplay!();
@@ -194,16 +198,20 @@ class _HomeScreenState extends State<HomeScreen>
     final snap = c.snapshot;
     if (home == null || snap == null) return const Scaffold();
 
+    // Pro ended for this habit: it can be looked at, not changed.
+    final readOnly = c.isReadOnly(snap.habit.id);
     final inRescue = home.rescue != RescueReason.none;
     final hasClips = snap.clips.isNotEmpty;
     final showReplay = hasClips && widget.onPlayReplay != null;
     final textTheme = Theme.of(context).textTheme;
     final noMotion = MediaQuery.disableAnimationsOf(context);
-    _maybeOpenWeeklyReplay(c, home, hasClips);
+    if (!readOnly) _maybeOpenWeeklyReplay(c, snap.habit.id, home, hasClips);
 
-    final showRescue = inRescue && !home.paused;
-    final showBanner = home.clipPrompt && !home.paused && !inRescue;
-    final showTips = !snap.flags.tipsSeen && !home.paused && _tip < 2;
+    final showRescue = inRescue && !home.paused && !readOnly;
+    final showBanner =
+        home.clipPrompt && !home.paused && !inRescue && !readOnly;
+    final showTips =
+        !snap.flags.tipsSeen && !home.paused && !readOnly && _tip < 2;
 
     return Scaffold(
       body: SafeArea(
@@ -299,7 +307,9 @@ class _HomeScreenState extends State<HomeScreen>
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-                  child: _checkInControl(c, home, snap.flags.checkInMode),
+                  child: readOnly
+                      ? _readOnlyControl(c, snap)
+                      : _checkInControl(c, home, snap.flags.checkInMode),
                 ),
               ],
             ),
@@ -425,6 +435,29 @@ class _HomeScreenState extends State<HomeScreen>
               );
       },
     );
+    final c = StickScope.of(context);
+    final nameLine = Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        ExcludeSemantics(
+          child: Text(snap.habit.emoji, style: const TextStyle(fontSize: 22)),
+        ),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Text(
+            snap.habit.name,
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: textTheme.headlineSmall?.copyWith(fontSize: 22),
+          ),
+        ),
+        if (c.homes.length >= 2) ...[
+          const SizedBox(width: 4),
+          const Icon(Icons.expand_more, color: StickColors.muted),
+        ],
+      ],
+    );
     final card = Container(
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
       decoration: BoxDecoration(
@@ -435,27 +468,27 @@ class _HomeScreenState extends State<HomeScreen>
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              ExcludeSemantics(
-                child: Text(
-                  snap.habit.emoji,
-                  style: const TextStyle(fontSize: 22),
+          // With two or more live habits, the name line switches habits.
+          if (c.homes.length >= 2)
+            Semantics(
+              button: true,
+              hint: 'Switch habit',
+              // Its own Material so the ripple shows above the card colour.
+              child: Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  key: const Key('habit-switcher'),
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => showHabitSwitcher(context),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: Center(child: nameLine),
+                  ),
                 ),
               ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  snap.habit.name,
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: textTheme.headlineSmall?.copyWith(fontSize: 22),
-                ),
-              ),
-            ],
-          ),
+            )
+          else
+            nameLine,
           SizedBox(height: showRescue ? 8 : 16),
           number,
           if (showRescue) ...[
@@ -557,6 +590,38 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   static String? _nonEmpty(String s) => s.trim().isEmpty ? null : s;
+
+  /// Replaces the check-in on a habit that Pro ending made read-only.
+  Widget _readOnlyControl(StickController c, Snapshot snap) {
+    final h = snap.habit;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Pro ended: renew to keep checking in on ${h.name}',
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: 12),
+        FilledButton(
+          onPressed: () => openPro(context, highlight: Feature.multipleHabits),
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+          child: const Text('Renew'),
+        ),
+        if (!c.entitlement.isPro) ...[
+          const SizedBox(height: 4),
+          TextButton(
+            onPressed: _busy
+                ? null
+                : () => _guarded(() => c.setFreeHabit(h.id)),
+            style: TextButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+            child: const Text('Use this habit for free'),
+          ),
+        ],
+      ],
+    );
+  }
 
   Widget _checkInControl(StickController c, HomeState home, CheckInMode mode) {
     const big = TextStyle(

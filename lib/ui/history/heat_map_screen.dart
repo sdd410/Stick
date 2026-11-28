@@ -29,6 +29,18 @@ class _HeatMapScreenState extends State<HeatMapScreen> {
   final _scroll = ScrollController();
   bool _scrolled = false;
 
+  /// The habit shown; null = the selected one.
+  int? _habitId;
+
+  /// Shows archived habits in the picker instead of live ones.
+  bool _archived = false;
+
+  void _pick({int? habitId, bool? archived}) => setState(() {
+    _habitId = habitId;
+    if (archived != null) _archived = archived;
+    _scrolled = false; // open the new grid on today again
+  });
+
   @override
   void dispose() {
     _scroll.dispose();
@@ -51,7 +63,25 @@ class _HeatMapScreenState extends State<HeatMapScreen> {
   @override
   Widget build(BuildContext context) {
     final c = StickScope.of(context);
-    final snap = c.snapshot;
+    final known = [
+      for (final h in c.habits)
+        if (c.snapshotOf(h.id) != null) h,
+    ];
+    final live = [
+      for (final h in known)
+        if (!h.archived) h,
+    ];
+    final gone = [
+      for (final h in known)
+        if (h.archived) h,
+    ];
+    final archivedView = _archived && gone.isNotEmpty;
+    final shown = archivedView ? gone : live;
+    var id = _habitId ?? c.selectedHabitId;
+    if (shown.isNotEmpty && !shown.any((h) => h.id == id)) {
+      id = shown.first.id;
+    }
+    final snap = (id == null ? null : c.snapshotOf(id)) ?? c.snapshot;
     if (snap == null) return const Scaffold();
     final map = computeHeatMap(snap, c.today);
     final textTheme = Theme.of(context).textTheme;
@@ -129,6 +159,28 @@ class _HeatMapScreenState extends State<HeatMapScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
           children: [
+            if (known.length > 1) ...[
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final h in shown)
+                    ChoiceChip(
+                      key: ValueKey('history-habit-${h.id}'),
+                      label: Text('${h.emoji} ${h.name}'),
+                      selected: h.id == snap.habit.id,
+                      onSelected: (_) => _pick(habitId: h.id),
+                    ),
+                  if (gone.isNotEmpty)
+                    FilterChip(
+                      label: const Text('Archived'),
+                      selected: archivedView,
+                      onSelected: (v) => _pick(archived: v),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 16),
+            ],
             Text(
               '${snap.habit.emoji} ${snap.habit.name} · ${map.checkIns} '
               'check-ins · best run ${map.bestRun} days',

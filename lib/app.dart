@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'controller/stick_scope.dart';
 import 'domain/battery_tip.dart';
+import 'domain/habit_access.dart';
 import 'services/clip_files.dart';
 import 'services/device_info.dart';
 import 'services/splash_gate.dart';
@@ -17,6 +18,7 @@ import 'ui/replay/clip_list_screen.dart';
 import 'ui/replay/clip_player.dart';
 import 'ui/replay/replay_screen.dart';
 import 'ui/contact/talk_screen.dart';
+import 'ui/habits/nudge_screen.dart';
 import 'ui/home/home_screen.dart';
 import 'ui/intro/logo_intro.dart';
 import 'ui/pro/pro_screen.dart';
@@ -67,6 +69,70 @@ Future<void> openPro(BuildContext context, {Feature? highlight}) =>
     Navigator.of(context).push<void>(
       MaterialPageRoute(builder: (_) => ProScreen(highlight: highlight)),
     );
+
+/// Headline over the Day 1 message the goal-hopping nudge plays.
+const nudgeReplayHeadline = 'Day 1 you said this.';
+
+/// Settings → "Add a habit". Without Pro it opens the Pro screen. With Pro,
+/// a habit still below day 14 gets the goal-hopping nudge first; then the
+/// setup flow runs as a route and pops back with the new habit selected.
+/// [onShowHome] runs after a habit was added or the user chose to keep going.
+Future<void> openAddHabit(
+  BuildContext context, {
+  ClipFiles? files,
+  Future<void> Function()? onRecordFirstClip,
+  VoidCallback? onShowHome,
+}) async {
+  final c = StickScope.of(context);
+  if (!canUse(Feature.multipleHabits, c.entitlement)) {
+    return openPro(context, highlight: Feature.multipleHabits);
+  }
+  final nav = Navigator.of(context);
+  final nudge = nudgeHabit(c.habits, c.homes);
+  if (nudge != null) {
+    final dayOne = c
+        .snapshotOf(nudge.id)
+        ?.clips
+        .where((clip) => clip.dayNumber == 1)
+        .firstOrNull;
+    final addAnyway = await nav.push<bool>(
+      MaterialPageRoute(
+        builder: (ctx) => NudgeScreen(
+          habit: nudge,
+          dayNumber: c.homes[nudge.id]!.dayNumber,
+          dayOneClip: dayOne,
+          onPlayClip: files == null
+              ? null
+              : (clip) => openReplay(
+                  ctx,
+                  files: files,
+                  clips: [clip],
+                  headline: nudgeReplayHeadline,
+                ),
+          onKeepGoing: () => Navigator.of(ctx).pop(false),
+          onAddAnyway: () => Navigator.of(ctx).pop(true),
+        ),
+      ),
+    );
+    if (addAnyway == null) return; // Back: stay where they were.
+    if (!addAnyway) {
+      await c.selectHabit(nudge.id);
+      onShowHome?.call();
+      return;
+    }
+  }
+  await nav.push<void>(
+    MaterialPageRoute(
+      builder: (ctx) => SetupFlow(
+        onRecordFirstClip: onRecordFirstClip,
+        onFinished: () {
+          Navigator.of(ctx).pop();
+          onShowHome?.call();
+        },
+      ),
+    ),
+  );
+}
 
 /// Lets a notification tap open screens without a BuildContext.
 final navigatorKey = GlobalKey<NavigatorState>();
@@ -258,6 +324,9 @@ class _RootState extends State<_Root> {
       );
     }
     final files = widget.files;
+    // A read-only habit takes no new messages.
+    final selected = c.selectedHabitId;
+    final canAdd = _canRecord && (selected == null || !c.isReadOnly(selected));
     void replay() {
       if (files != null) openReplay(context, files: files);
     }
@@ -267,7 +336,7 @@ class _RootState extends State<_Root> {
       home: HomeScreen(
         onOpenProgress: () => _tab.value = 1,
         onOpenTimer: _openTimer,
-        onAddMessage: _canRecord ? _openRecord : null,
+        onAddMessage: canAdd ? _openRecord : null,
         onPlayReplay: files == null ? null : replay,
       ),
       progress: ProgressScreen(
@@ -282,7 +351,7 @@ class _RootState extends State<_Root> {
           if (files != null) openReplay(context, files: files, clips: [clip]);
         },
         onPlayAll: files == null ? null : replay,
-        onAddMessage: _canRecord ? _openRecord : null,
+        onAddMessage: canAdd ? _openRecord : null,
       ),
       settings: SettingsScreen(
         readManufacturer: widget.manufacturer,
@@ -291,6 +360,9 @@ class _RootState extends State<_Root> {
             ? null
             : (headline) =>
                   openReplay(context, files: files, headline: headline),
+        files: files,
+        onRecordFirstClip: _canRecord ? _openRecord : null,
+        onShowHome: () => _tab.value = 0,
       ),
     );
   }

@@ -10,6 +10,8 @@ import 'package:stick/domain/models.dart';
 import 'package:stick/theme.dart';
 import 'package:stick/ui/history/heat_map_screen.dart';
 
+import '../support/multi_habit.dart';
+
 class FakeController extends StickController {
   FakeController(db_.StickDatabase db, this._snap)
     : super(
@@ -109,5 +111,74 @@ void main() {
         4,
       ),
     );
+  });
+
+  group('several habits', () {
+    late DateTime now;
+    late StickController c;
+
+    setUp(() {
+      now = DateTime(2026, 11, 20, 12);
+      c = StickController(
+        repo: StickRepository(db),
+        clock: () => now,
+        reminders: RecordingSink(),
+        allPro: true,
+      );
+    });
+
+    testWidgets('one habit shows no picker', (t) async {
+      await t.runAsync(() async {
+        await c.open();
+        await c.createHabit(name: 'Walk', why: 'a', reminderMinutes: 1140);
+      });
+      await pumpWithScopes(t, c, const HeatMapScreen());
+      expect(find.byKey(const ValueKey('history-habit-1')), findsNothing);
+      expect(find.text('Archived'), findsNothing);
+    });
+
+    testWidgets('the picker switches habits and Archived shows archived ones', (
+      t,
+    ) async {
+      await t.runAsync(() async {
+        await seedTwo(c, (d) => now = now.add(d));
+        await c.checkIn(); // Read
+        await c.createHabit(
+          name: 'Run',
+          why: 'c',
+          reminderMinutes: 600,
+          emoji: '🏃',
+        );
+        await c.setArchived(3, true);
+        await c.selectHabit(2);
+      });
+      await pumpWithScopes(t, c, const HeatMapScreen());
+      // Opens on the selected habit.
+      expect(
+        find.text('📖 Read · 1 check-ins · best run 1 days'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('history-habit-3')), findsNothing);
+
+      await t.tap(find.byKey(const ValueKey('history-habit-1')));
+      await t.pumpAndSettle();
+      expect(
+        find.text('🚶 Walk · 0 check-ins · best run 0 days'),
+        findsOneWidget,
+      );
+
+      await t.tap(find.text('Archived'));
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('history-habit-1')), findsNothing);
+      expect(find.byKey(const ValueKey('history-habit-3')), findsOneWidget);
+      expect(
+        find.text('🏃 Run · 0 check-ins · best run 0 days'),
+        findsOneWidget,
+      );
+
+      await t.tap(find.text('Archived'));
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('history-habit-1')), findsOneWidget);
+    });
   });
 }

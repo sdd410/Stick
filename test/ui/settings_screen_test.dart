@@ -11,7 +11,18 @@ import 'package:stick/data/repository.dart';
 import 'package:stick/domain/models.dart';
 import 'package:stick/services/clip_files.dart';
 import 'package:stick/theme.dart';
+import 'package:stick/controller/pro_scope.dart';
+import 'package:stick/domain/entitlement.dart';
+import 'package:stick/domain/tiers.dart';
+import 'package:stick/services/pro_service.dart';
+import 'package:stick/ui/habits/archived_screen.dart';
+import 'package:stick/ui/habits/nudge_screen.dart';
+import 'package:stick/ui/pro/pro_chip.dart';
+import 'package:stick/ui/pro/pro_screen.dart';
 import 'package:stick/ui/settings/settings_screen.dart';
+import 'package:stick/ui/setup/setup_flow.dart';
+
+import '../support/fake_purchase_store.dart';
 
 /// Deletes synchronously: real file IO never completes inside the widget
 /// test's fake-async zone.
@@ -42,14 +53,17 @@ void main() {
   late List<String> log;
   late File clipFile;
 
+  late DateTime now;
+
   setUp(() {
+    now = DateTime(2026, 11, 20, 12);
     db = db_.StickDatabase.forTesting(NativeDatabase.memory());
     tmp = Directory.systemTemp.createTempSync('settings');
     sink = CountingSink();
     log = [];
     c = StickController(
       repo: StickRepository(db),
-      clock: () => DateTime(2026, 11, 20, 12),
+      clock: () => now,
       reminders: sink,
       clipFiles: SyncDeleteFiles(tmp),
     );
@@ -74,33 +88,39 @@ void main() {
       });
 
   Future<void> pump(WidgetTester t, {String manufacturer = 'Google'}) async {
+    final pro = ProService(store: FakePurchaseStore(), controller: c);
+    addTearDown(pro.dispose);
     await t.pumpWidget(
       StickScope(
         controller: c,
-        child: MaterialApp(
-          theme: stickTheme(),
-          home: Builder(
-            builder: (ctx) => Scaffold(
-              body: TextButton(
-                onPressed: () => Navigator.of(ctx).push<void>(
-                  MaterialPageRoute(
-                    builder: (_) => SettingsScreen(
-                      readManufacturer: () async => manufacturer,
-                      openSystemSettings: () async {
-                        log.add('open settings');
-                        return true;
-                      },
-                      openLink: (u) async {
-                        log.add('link $u');
-                        return true;
-                      },
-                      onManageClips: () => log.add('manage clips'),
-                      onPlayReplay: (headline) async =>
-                          log.add('replay $headline'),
+        child: ProScope(
+          service: pro,
+          child: MaterialApp(
+            theme: stickTheme(),
+            home: Builder(
+              builder: (ctx) => Scaffold(
+                body: TextButton(
+                  onPressed: () => Navigator.of(ctx).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => SettingsScreen(
+                        readManufacturer: () async => manufacturer,
+                        openSystemSettings: () async {
+                          log.add('open settings');
+                          return true;
+                        },
+                        openLink: (u) async {
+                          log.add('link $u');
+                          return true;
+                        },
+                        onManageClips: () => log.add('manage clips'),
+                        onPlayReplay: (headline) async =>
+                            log.add('replay $headline'),
+                        onShowHome: () => log.add('home'),
+                      ),
                     ),
                   ),
+                  child: const Text('go'),
                 ),
-                child: const Text('go'),
               ),
             ),
           ),
@@ -108,6 +128,13 @@ void main() {
       ),
     );
     await t.tap(find.text('go'));
+    await t.pumpAndSettle();
+  }
+
+  Future<void> settleAsync(WidgetTester t) async {
+    await t.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 300)),
+    );
     await t.pumpAndSettle();
   }
 
@@ -308,5 +335,220 @@ void main() {
     await t.tap(find.text('💡 Suggest a feature'));
     await t.pumpAndSettle();
     expect(find.text('What should Stick do next?'), findsWidgets);
+  });
+
+  group('more than one habit', () {
+    /// Swaps in a Pro controller (a tester build) on the same database.
+    void usePro() => c = StickController(
+      repo: StickRepository(db),
+      clock: () => now,
+      reminders: sink,
+      clipFiles: SyncDeleteFiles(tmp),
+      allPro: true,
+    );
+
+    Future<void> addSecond(WidgetTester t) => t.runAsync(() async {
+      now = now.add(const Duration(days: 1));
+      await c.createHabit(name: 'Read', why: 'Calm', reminderMinutes: 1200);
+    });
+
+    Future<void> tapTile(WidgetTester t, String text) async {
+      await t.scrollUntilVisible(find.text(text), 200);
+      await t.ensureVisible(find.text(text));
+      await t.pump();
+      await t.tap(find.text(text));
+      await t.pumpAndSettle();
+    }
+
+    testWidgets('free users tapping Add a habit get the Pro screen', (t) async {
+      await seed(t);
+      await pump(t);
+      final tile = find.widgetWithText(ListTile, 'Add a habit');
+      expect(
+        find.descendant(of: tile, matching: find.byType(ProChip)),
+        findsOneWidget,
+      );
+      await tapTile(t, 'Add a habit');
+      expect(find.byType(ProScreen), findsOneWidget);
+      expect(
+        t.widget<ProScreen>(find.byType(ProScreen)).highlight,
+        Feature.multipleHabits,
+      );
+      expect(find.byType(NudgeScreen), findsNothing);
+      expect(find.byType(SetupFlow), findsNothing);
+    });
+
+    testWidgets('Pro users below day 14 see the nudge; Keep going cancels', (
+      t,
+    ) async {
+      usePro();
+      await seed(t);
+      await pump(t);
+      final tile = find.widgetWithText(ListTile, 'Add a habit');
+      expect(
+        find.descendant(of: tile, matching: find.byType(ProChip)),
+        findsNothing,
+      );
+      await tapTile(t, 'Add a habit');
+      expect(find.byType(NudgeScreen), findsOneWidget);
+      expect(find.text("You're on day 1 of Walk."), findsOneWidget);
+      expect(find.text('Day 1 you said: "Head"'), findsOneWidget);
+      await t.tap(find.text('Keep going with Walk'));
+      await settleAsync(t);
+      expect(find.byType(NudgeScreen), findsNothing);
+      expect(find.byType(SetupFlow), findsNothing);
+      expect(c.habits, hasLength(1));
+      expect(log, ['home']);
+    });
+
+    testWidgets('Add anyway runs setup and selects the new habit', (t) async {
+      usePro();
+      await seed(t);
+      await pump(t);
+      await tapTile(t, 'Add a habit');
+      await t.tap(find.text('Add anyway'));
+      await t.pumpAndSettle();
+      expect(find.byType(SetupFlow), findsOneWidget);
+      Future<void> tapText(String text) async {
+        await t.tap(find.text(text).last);
+        await t.pumpAndSettle();
+      }
+
+      await tapText('Start');
+      await tapText('Skip');
+      await tapText('Skip');
+      await tapText('Read');
+      await tapText('Continue');
+      await t.enterText(find.byType(TextField), 'Calm');
+      await tapText('Continue');
+      await tapText('Continue');
+      await settleAsync(t);
+      await tapText('Got it');
+      await tapText('I promise');
+      await settleAsync(t);
+      expect(find.byType(SetupFlow), findsNothing);
+      expect(find.byType(SettingsScreen), findsOneWidget);
+      expect(c.habits.map((h) => h.name), ['Walk', 'Read']);
+      expect(c.snapshot!.habit.name, 'Read');
+      expect(log, ['home']);
+    });
+
+    testWidgets('at day 14 there is no nudge', (t) async {
+      usePro();
+      await seed(t);
+      await t.runAsync(() async {
+        for (var i = 0; i < 13; i++) {
+          await c.checkIn();
+          now = now.add(const Duration(days: 1));
+          await c.open();
+        }
+      });
+      expect(c.home!.dayNumber, 14);
+      await pump(t);
+      await tapTile(t, 'Add a habit');
+      expect(find.byType(NudgeScreen), findsNothing);
+      expect(find.byType(SetupFlow), findsOneWidget);
+    });
+
+    testWidgets('the last habit cannot be archived', (t) async {
+      usePro();
+      await seed(t);
+      await pump(t);
+      await t.scrollUntilVisible(find.text('Fresh start'), 200);
+      expect(find.text('Archive this habit'), findsNothing);
+      expect(find.text('Archived habits'), findsNothing);
+    });
+
+    testWidgets('archive asks first, then hides the habit and stops its '
+        'reminders', (t) async {
+      usePro();
+      await seed(t);
+      await addSecond(t);
+      await pump(t);
+      expect(c.snapshot!.habit.name, 'Read');
+      await tapTile(t, 'Archive this habit');
+      expect(find.text('Archive Read?'), findsOneWidget);
+      await t.tap(find.text('Cancel'));
+      await t.pumpAndSettle();
+      expect(c.homes.keys, [1, 2]);
+
+      await tapTile(t, 'Archive this habit');
+      await t.tap(find.widgetWithText(TextButton, 'Archive'));
+      await settleAsync(t);
+      expect(c.homes.keys, [1]);
+      expect(c.snapshot!.habit.name, 'Walk');
+      expect(c.remindedHabitIds, {1});
+      expect(find.text('Archive this habit'), findsNothing);
+      await t.scrollUntilVisible(find.text('Archived habits'), 200);
+      expect(find.text('Archived habits'), findsOneWidget);
+    });
+
+    testWidgets('Archived habits lists them and Restore brings one back', (
+      t,
+    ) async {
+      usePro();
+      await seed(t);
+      await addSecond(t);
+      await t.runAsync(() => c.setArchived(2, true));
+      await pump(t);
+      await tapTile(t, 'Archived habits');
+      expect(find.byType(ArchivedScreen), findsOneWidget);
+      expect(find.text('Read'), findsOneWidget);
+      await t.tap(find.text('Restore'));
+      await settleAsync(t);
+      expect(c.homes.keys, [1, 2]);
+      expect(find.text('Read'), findsNothing);
+    });
+
+    testWidgets('free users restoring a second habit get the Pro screen', (
+      t,
+    ) async {
+      usePro();
+      await seed(t);
+      await addSecond(t);
+      await t.runAsync(() async {
+        await c.setArchived(2, true);
+        // Pro ends: back to a free controller on the same data.
+        c = StickController(
+          repo: StickRepository(db),
+          clock: () => now,
+          reminders: sink,
+          allPro: false,
+        );
+        await c.open();
+      });
+      await pump(t);
+      await tapTile(t, 'Archived habits');
+      await t.tap(find.text('Restore'));
+      await t.pumpAndSettle();
+      expect(find.byType(ProScreen), findsOneWidget);
+      expect(c.homes.keys, [1]);
+    });
+
+    testWidgets('a read-only habit hides edit, reminder time and reset', (
+      t,
+    ) async {
+      c = StickController(
+        repo: StickRepository(db),
+        clock: () => now,
+        reminders: sink,
+        allPro: false,
+      );
+      await seed(t);
+      await addSecond(t);
+      await t.runAsync(() async {
+        await c.recordOwned(const OwnedPurchases(lifetime: true));
+        await c.recordOwned(const OwnedPurchases());
+        await c.selectHabit(2);
+      });
+      await pump(t);
+      expect(c.isReadOnly(2), isTrue);
+      expect(find.text('Edit habit'), findsNothing);
+      expect(find.text('Reminder time'), findsNothing);
+      await t.scrollUntilVisible(find.text('Fresh start'), 200);
+      expect(find.text('Reset'), findsNothing);
+      // Free users can still archive to swap the active habit.
+      expect(find.text('Archive this habit'), findsOneWidget);
+    });
   });
 }

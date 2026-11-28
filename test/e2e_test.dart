@@ -10,6 +10,7 @@ import 'package:stick/controller/stick_controller.dart';
 import 'package:stick/controller/stick_scope.dart';
 import 'package:stick/data/database.dart' as db_;
 import 'package:stick/data/repository.dart';
+import 'package:stick/domain/entitlement.dart';
 import 'package:stick/domain/models.dart';
 import 'package:stick/lifecycle.dart';
 import 'package:stick/services/clip_files.dart';
@@ -205,6 +206,95 @@ void main() {
     await t.tap(find.text('Keep going'));
     await t.pumpAndSettle();
     expect(find.text('Day 5.'), findsNothing);
+  });
+
+  testWidgets('Pro: add a second habit, check in on both the same day, Pro '
+      'ends, one stays usable', (t) async {
+    c = StickController(
+      repo: StickRepository(db),
+      clock: () => now,
+      reminders: _Sink(),
+      clipFiles: ClipFiles(tmp),
+      allPro: false,
+    );
+    await t.runAsync(() async {
+      await c.open();
+      await c.recordOwned(const OwnedPurchases(lifetime: true));
+    });
+    await t.pumpWidget(StickScope(controller: c, child: const StickApp()));
+    Future<void> tapText(String text) async {
+      await t.tap(find.text(text).last);
+      await t.pumpAndSettle();
+    }
+
+    Future<void> runSetup(String habit, String why) async {
+      await tapText('Start');
+      await tapText('Skip');
+      await tapText('Skip');
+      await tapText(habit);
+      await tapText('Continue');
+      await t.enterText(find.byType(TextField), why);
+      await tapText('Continue');
+      await tapText('Continue');
+      await settle(t);
+      await tapText('Got it');
+      await tapText('I promise');
+      await settle(t);
+    }
+
+    await runSetup('Walk', 'Head clear');
+    expect(find.text('Walk'), findsOneWidget);
+    expect(find.byKey(const Key('habit-switcher')), findsNothing);
+
+    // Settings → Add a habit: day 1 of Walk, so the nudge comes first.
+    await t.tap(find.byIcon(Icons.settings_outlined));
+    await t.pumpAndSettle();
+    await tapText('Add a habit');
+    expect(find.text("You're on day 1 of Walk."), findsOneWidget);
+    await tapText('Add anyway');
+    await runSetup('Read', 'Calm');
+
+    // Back on Home with Read selected.
+    expect(find.text('Read'), findsOneWidget);
+    expect(find.text('Attempt 1 · Day 1'), findsOneWidget);
+    await checkIn(t);
+    expect(find.text('Done for today ✓'), findsOneWidget);
+
+    // Switch to Walk and check in there too.
+    await t.tap(find.byKey(const Key('habit-switcher')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('habit-row-1')));
+    await settle(t);
+    expect(find.text('Walk'), findsOneWidget);
+    expect(find.text('Slide when done'), findsOneWidget);
+    await checkIn(t);
+    expect(c.homes[1]!.checkedInToday, isTrue);
+    expect(c.homes[2]!.checkedInToday, isTrue);
+
+    // Pro ends: nothing is deleted, Walk (the oldest) stays usable.
+    await t.runAsync(() => c.recordOwned(const OwnedPurchases()));
+    await t.pumpAndSettle();
+    expect(c.habits, hasLength(2));
+    expect(c.usableHabitIds, {1});
+    expect(find.text('Walk'), findsOneWidget);
+    expect(find.text('Done for today ✓'), findsOneWidget);
+
+    await t.tap(find.byKey(const Key('habit-switcher')));
+    await t.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('habit-row-2')),
+        matching: find.text('Read-only'),
+      ),
+      findsOneWidget,
+    );
+    await t.tap(find.byKey(const ValueKey('habit-row-2')));
+    await settle(t);
+    expect(
+      find.text('Pro ended: renew to keep checking in on Read'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('slide-knob')), findsNothing);
   });
 
   group('launched by a reminder tap', () {

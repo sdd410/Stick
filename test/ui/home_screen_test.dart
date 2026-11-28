@@ -9,7 +9,10 @@ import 'package:stick/controller/stick_controller.dart';
 import 'package:stick/controller/stick_scope.dart';
 import 'package:stick/data/database.dart' as db_;
 import 'package:stick/data/repository.dart';
+import 'package:stick/domain/entitlement.dart';
 import 'package:stick/domain/models.dart';
+import 'package:stick/domain/tiers.dart';
+import 'package:stick/ui/pro/pro_screen.dart';
 import 'package:stick/domain/day_clock.dart';
 import 'package:stick/domain/onboarding.dart';
 import 'package:stick/domain/week_strip.dart';
@@ -21,6 +24,7 @@ import 'package:stick/ui/home/slide_to_check_in.dart';
 import 'package:stick/ui/home/week_strip_view.dart';
 
 import '../support/home_helpers.dart';
+import '../support/multi_habit.dart';
 
 class FakeController extends StickController {
   FakeController(db_.StickDatabase db, this._home, this._snap)
@@ -742,6 +746,91 @@ void main() {
       await slideToCheckIn(t);
       await t.pumpAndSettle();
       expect(c.checkIns, 1);
+    });
+  });
+
+  group('read-only after Pro ends', () {
+    late DateTime now;
+    late StickController pc;
+
+    setUp(() {
+      now = DateTime(2026, 11, 20, 12);
+      pc = StickController(
+        repo: StickRepository(db),
+        clock: () => now,
+        reminders: RecordingSink(),
+        allPro: false,
+      );
+    });
+
+    Future<void> endPro(WidgetTester t) => t.runAsync(() async {
+      await seedTwo(pc, (d) => now = now.add(d));
+      await pc.recordOwned(const OwnedPurchases(lifetime: true));
+      await pc.recordOwned(const OwnedPurchases());
+    });
+
+    testWidgets('after Pro ends the second habit is read-only with Renew', (
+      t,
+    ) async {
+      await endPro(t);
+      // Opens on the habit that stays usable.
+      expect(pc.selectedHabitId, 1);
+      await pumpWithScopes(
+        t,
+        pc,
+        HomeScreen(onOpenTimer: (_) {}, onAddMessage: () {}),
+      );
+      expect(find.byKey(const Key('slide-knob')), findsOneWidget);
+
+      await t.runAsync(() => pc.selectHabit(2));
+      await t.pumpAndSettle();
+      expect(find.text('Read'), findsOneWidget);
+      expect(
+        find.text('Pro ended: renew to keep checking in on Read'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('slide-knob')), findsNothing);
+      expect(find.text('Done today'), findsNothing);
+      expect(find.text('Use this habit for free'), findsOneWidget);
+      await t.tap(find.text('Renew'));
+      await t.pumpAndSettle();
+      expect(find.byType(ProScreen), findsOneWidget);
+      expect(
+        t.widget<ProScreen>(find.byType(ProScreen)).highlight,
+        Feature.multipleHabits,
+      );
+    });
+
+    testWidgets('a paused read-only habit shows no Pick it back up', (t) async {
+      await endPro(t);
+      now = now.add(const Duration(days: 10));
+      await t.runAsync(() async {
+        await pc.open();
+        await pc.selectHabit(2);
+      });
+      expect(pc.home!.paused, isTrue);
+      await pumpWithScopes(t, pc, const HomeScreen());
+      expect(find.text('Pick it back up'), findsNothing);
+      expect(
+        find.text('Pro ended: renew to keep checking in on Read'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('Use this habit for free swaps which habit is usable', (
+      t,
+    ) async {
+      await endPro(t);
+      await t.runAsync(() => pc.selectHabit(2));
+      await pumpWithScopes(t, pc, const HomeScreen());
+      await t.tap(find.text('Use this habit for free'));
+      await settleAsync(t);
+      expect(pc.usableHabitIds, {2});
+      expect(pc.selectedHabitId, 2);
+      expect(find.text('Use this habit for free'), findsNothing);
+      expect(find.byKey(const Key('slide-knob')), findsOneWidget);
+      // Walk is the read-only one now.
+      expect(pc.isReadOnly(1), isTrue);
     });
   });
 }
