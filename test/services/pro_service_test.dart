@@ -153,6 +153,40 @@ void main() {
     expect(c.entitlement.source, ProSource.lifetime);
   });
 
+  test('a just-paid purchase the follow-up query does not list is still '
+      'recorded', () async {
+    store.owned = const OwnedPurchases();
+    store.emit(ProPlan.yearly, PurchaseOutcome.purchased);
+    await flush();
+    await flush();
+    expect(store.queries, 1);
+    expect(c.entitlement.source, ProSource.yearly);
+  });
+
+  test(
+    'a query listing the old plan still records the one just bought',
+    () async {
+      await c.recordOwned(const OwnedPurchases(subscription: ProPlan.monthly));
+      store.owned = const OwnedPurchases(subscription: ProPlan.monthly);
+      store.emit(ProPlan.yearly, PurchaseOutcome.purchased);
+      await flush();
+      await flush();
+      expect(c.entitlement.source, ProSource.yearly);
+    },
+  );
+
+  test(
+    'a subscription bought on top of lifetime never downgrades it',
+    () async {
+      await c.recordOwned(const OwnedPurchases(lifetime: true));
+      store.owned = const OwnedPurchases(lifetime: true);
+      store.emit(ProPlan.monthly, PurchaseOutcome.purchased);
+      await flush();
+      await flush();
+      expect(c.entitlement.source, ProSource.lifetime);
+    },
+  );
+
   test('buying lifetime while subscribed sets '
       'justBoughtLifetimeWhileSubscribed', () async {
     await c.recordOwned(const OwnedPurchases(subscription: ProPlan.monthly));

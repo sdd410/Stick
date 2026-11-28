@@ -73,8 +73,10 @@ class ProService extends ChangeNotifier {
   }
 
   /// Asks Play what the user owns and stores it. Returns null when Play did
-  /// not answer (the stored result stays).
-  Future<OwnedPurchases?> _check() async {
+  /// not answer (the stored result stays). [justBought] (a plan Play just
+  /// reported as purchased) is stored even if the answer does not list it
+  /// yet.
+  Future<OwnedPurchases?> _check({ProPlan? justBought}) async {
     if (isTester) return null;
     OwnedPurchases? owned;
     try {
@@ -91,7 +93,9 @@ class ProService extends ChangeNotifier {
       _pending = pending;
       notifyListeners();
     }
-    await _controller.recordOwned(owned);
+    await _controller.recordOwned(
+      justBought == null ? owned : withPurchase(owned, justBought),
+    );
     return owned;
   }
 
@@ -150,11 +154,12 @@ class ProService extends ChangeNotifier {
     }
   }
 
-  /// Play just reported a completed purchase: re-check, and if the check
+  /// Play just reported a completed purchase: re-check (recording the
+  /// purchase even if the answer does not list it yet), and if the check
   /// does not answer, trust the purchase itself (it is Play's answer too).
   Future<void> _afterPurchase(ProPlan plan) async {
     try {
-      final owned = await _check();
+      final owned = await _check(justBought: plan);
       if (owned != null) return;
       final current = _controller.entitlement.source;
       if (current == ProSource.lifetime) return;

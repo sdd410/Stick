@@ -31,6 +31,14 @@ class OwnedPurchases {
   final ProPlan? subscription;
 }
 
+/// [owned] plus a [plan] Play just reported as purchased: a fresh purchase
+/// can be missing from the query that follows it, or (for a plan switch)
+/// show the old plan. Lifetime stays lifetime.
+OwnedPurchases withPurchase(OwnedPurchases owned, ProPlan plan) =>
+    plan == ProPlan.lifetime
+    ? OwnedPurchases(lifetime: true, subscription: owned.subscription)
+    : OwnedPurchases(lifetime: owned.lifetime, subscription: plan);
+
 /// Lifetime beats yearly beats monthly. Nothing owned is still a successful
 /// check, so it carries [now].
 Entitlement fromOwned(OwnedPurchases owned, DateTime now) {
