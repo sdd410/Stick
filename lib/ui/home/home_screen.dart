@@ -40,8 +40,13 @@ class HomeScreen extends StatefulWidget {
     this.onAddMessage,
     this.onPlayReplay,
     this.onOpenTimer,
+    this.onOpenHistory,
     this.shareService = const ShareService(),
   });
+
+  /// Opens History (Pro) from the week circles. Free users get the Pro
+  /// screen instead. Null: the week strip is not tappable.
+  final VoidCallback? onOpenHistory;
 
   /// Null until the matching screen exists; the control is then hidden.
   final VoidCallback? onOpenProgress;
@@ -245,6 +250,44 @@ class _HomeScreenState extends State<HomeScreen>
     }
   }
 
+  /// The week circles, tappable when History can open, with a "History ›"
+  /// hint under them. A busy rescue day drops the hint (the circles still
+  /// open History) so the rescue card stays above the slide on small phones.
+  Widget _weekStrip(StickController c, Widget strip, {required bool hint}) {
+    final open = widget.onOpenHistory;
+    if (open == null) return strip;
+    void tap() => canUse(Feature.history, c.entitlement)
+        ? open()
+        : openPro(context, highlight: Feature.history);
+    return Semantics(
+      button: true,
+      hint: 'Opens History',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: tap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            strip,
+            if (hint) ...[
+              const SizedBox(height: 4),
+              const Text(
+                'History ›',
+                textAlign: TextAlign.right,
+                style: TextStyle(
+                  color: StickColors.lime,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  fontVariations: [FontVariation('wght', 600)],
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = StickScope.of(context);
@@ -287,11 +330,15 @@ class _HomeScreenState extends State<HomeScreen>
                             children: [
                               _topRow(home),
                               const SizedBox(height: 12),
-                              WeekStripView(
-                                days: weekStrip(
-                                  c.today,
-                                  snap.allCheckIns.map((x) => x.day),
+                              _weekStrip(
+                                c,
+                                WeekStripView(
+                                  days: weekStrip(
+                                    c.today,
+                                    snap.allCheckIns.map((x) => x.day),
+                                  ),
                                 ),
+                                hint: !showRescue,
                               ),
                               if (showBanner)
                                 InkWell(

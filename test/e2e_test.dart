@@ -15,6 +15,7 @@ import 'package:stick/domain/models.dart';
 import 'package:stick/lifecycle.dart';
 import 'package:stick/services/clip_files.dart';
 import 'package:stick/services/clip_recorder.dart';
+import 'package:stick/ui/history/heat_map_screen.dart';
 import 'package:stick/ui/replay/clip_player.dart';
 import 'package:stick/ui/replay/replay_screen.dart';
 
@@ -326,6 +327,28 @@ void main() {
     clicks.add(Uri.parse('stick://home?habit=${c.selectedHabitId}'));
     await settle(t);
     expect(selected(), 0);
+  });
+
+  testWidgets('Pro: the week circles on Home open History for the habit', (
+    t,
+  ) async {
+    final pro = StickController(
+      repo: StickRepository(db),
+      clock: () => now,
+      reminders: _Sink(),
+      allPro: true,
+    );
+    await t.runAsync(() async {
+      await pro.open();
+      await pro.createHabit(name: 'Walk', why: 'x', reminderMinutes: 1140);
+      await pro.markTipsSeen();
+    });
+    await t.pumpWidget(StickScope(controller: pro, child: const StickApp()));
+    await settle(t);
+    await t.tap(find.text('History ›'));
+    await settle(t);
+    expect(find.byType(HeatMapScreen), findsOneWidget);
+    expect(find.textContaining('Walk'), findsOneWidget);
   });
 
   group('launched by a reminder tap', () {

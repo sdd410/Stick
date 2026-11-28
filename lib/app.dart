@@ -56,6 +56,13 @@ Future<void> openReplay(
   );
 }
 
+/// Opens History (Pro) on [habitId], or the selected habit. Callers check
+/// Pro first.
+Future<void> openHistory(BuildContext context, {int? habitId}) =>
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => HeatMapScreen(habitId: habitId)),
+    );
+
 /// Opens "Talk to the developer". Settings, the Pro screen and the wall
 /// screen use it.
 void openTalkToDeveloper(BuildContext context) {
@@ -358,15 +365,15 @@ class _RootState extends State<_Root> {
       tab: _tab,
       home: HomeScreen(
         onOpenProgress: () => _tab.value = 1,
+        onOpenHistory: () =>
+            _once('history', () => openHistory(context, habitId: selected)),
         onOpenTimer: _openTimer,
         onAddMessage: canAdd ? _openRecord : null,
         onPlayReplay: files == null ? null : replay,
       ),
       progress: ProgressScreen(
         onOpenReplay: files == null ? null : replay,
-        onOpenHistory: () => Navigator.of(
-          context,
-        ).push<void>(MaterialPageRoute(builder: (_) => const HeatMapScreen())),
+        onOpenHistory: () => _once('history', () => openHistory(context)),
         onBack: () => _tab.value = 0,
       ),
       messages: ClipListScreen(

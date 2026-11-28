@@ -91,6 +91,11 @@ class FakeController extends StickController {
   int tipsMarked = 0;
   @override
   Future<void> markTipsSeen() async => tipsMarked++;
+
+  /// Set to make the fake Pro.
+  Entitlement? ent;
+  @override
+  Entitlement get entitlement => ent ?? super.entitlement;
 }
 
 HomeState state({
@@ -159,6 +164,8 @@ final clip = Clip(
   attempt: 1,
 );
 
+void _noop() {}
+
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
   late db_.StickDatabase db;
@@ -176,6 +183,8 @@ void main() {
     bool noMotion = false,
     void Function(FakeController)? before,
     FakeShareService? share,
+    // As in the app: Home always has the History hint under the week.
+    VoidCallback? onOpenHistory = _noop,
   }) async {
     final c = FakeController(db, s, sn ?? snap());
     before?.call(c);
@@ -194,6 +203,7 @@ void main() {
             onOpenProgress: onOpenProgress,
             onAddMessage: onAddMessage,
             onPlayReplay: onPlayReplay,
+            onOpenHistory: onOpenHistory,
           ),
         ),
       ),
@@ -816,6 +826,109 @@ void main() {
       await slideToCheckIn(t);
       await t.pumpAndSettle();
       expect(c.checkIns, 1);
+    });
+  });
+
+  group('week strip opens History', () {
+    late DateTime now;
+
+    StickController make({required bool pro}) => StickController(
+      repo: StickRepository(db),
+      clock: () => now,
+      reminders: RecordingSink(),
+      allPro: pro,
+    );
+
+    setUp(() => now = DateTime(2026, 11, 20, 12));
+
+    Future<StickController> home(
+      WidgetTester t, {
+      required bool pro,
+      required VoidCallback onOpenHistory,
+      VoidCallback? onOpenProgress,
+    }) async {
+      final c = make(pro: pro);
+      await t.runAsync(() async {
+        await c.open();
+        await c.createHabit(name: 'Walk', why: 'a', reminderMinutes: 1140);
+        await c.markTipsSeen();
+      });
+      await pumpWithScopes(
+        t,
+        c,
+        HomeScreen(
+          onOpenTimer: (_) {},
+          onOpenHistory: onOpenHistory,
+          onOpenProgress: onOpenProgress,
+        ),
+      );
+      return c;
+    }
+
+    testWidgets('Pro: tapping the week circles or "History ›" opens it', (
+      t,
+    ) async {
+      var opened = 0;
+      await home(t, pro: true, onOpenHistory: () => opened++);
+      expect(find.text('History ›'), findsOneWidget);
+      await t.tap(find.byType(WeekStripView));
+      await t.pumpAndSettle();
+      expect(opened, 1);
+      await t.tap(find.text('History ›'));
+      await t.pumpAndSettle();
+      expect(opened, 2);
+      expect(find.byType(ProScreen), findsNothing);
+    });
+
+    testWidgets('free: the Pro screen opens with History highlighted', (
+      t,
+    ) async {
+      var opened = 0;
+      await home(t, pro: false, onOpenHistory: () => opened++);
+      await t.tap(find.byType(WeekStripView));
+      await t.pumpAndSettle();
+      expect(opened, 0);
+      expect(find.byType(ProScreen), findsOneWidget);
+      expect(
+        t.widget<ProScreen>(find.byType(ProScreen)).highlight,
+        Feature.history,
+      );
+    });
+
+    testWidgets('the attempt pill still opens Progress', (t) async {
+      var history = 0;
+      var progress = 0;
+      await home(
+        t,
+        pro: true,
+        onOpenHistory: () => history++,
+        onOpenProgress: () => progress++,
+      );
+      await t.tap(find.text('Attempt 1 · Day 1'));
+      await t.pumpAndSettle();
+      expect(progress, 1);
+      expect(history, 0);
+    });
+
+    testWidgets('a rescue day drops the hint; the circles still open it', (
+      t,
+    ) async {
+      var opened = 0;
+      await pump(
+        t,
+        state(rescue: RescueReason.quitDay),
+        onOpenHistory: () => opened++,
+        before: (c) => c.ent = const Entitlement(source: ProSource.tester),
+      );
+      expect(find.text('History ›'), findsNothing);
+      await t.tap(find.byType(WeekStripView));
+      await t.pump();
+      expect(opened, 1);
+    });
+
+    testWidgets('no callback, no affordance', (t) async {
+      await pump(t, state(), onOpenHistory: null);
+      expect(find.text('History ›'), findsNothing);
     });
   });
 
