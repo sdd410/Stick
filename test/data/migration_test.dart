@@ -184,6 +184,66 @@ void main() {
     expect(await repo.flags(), defaultFlags);
   });
 
+  test(
+    'a crash half way through 1→2 loses nothing; the next open finishes',
+    () async {
+      final schema = await verifier.schemaAt(1);
+      final old = v1.DatabaseAtV1(schema.newConnection());
+      await _seedV1(old, openQuitTarget: 3);
+      await old.close();
+
+      // Killed after every table was rebuilt, before the data fix-ups.
+      final crashed = StickDatabase.forTesting(
+        schema.newConnection(),
+        debugUpgradeFault: () async => throw StateError('killed'),
+      );
+      await expectLater(
+        crashed.customSelect('SELECT 1').get(),
+        throwsA(isA<StateError>()),
+      );
+      await crashed.close();
+
+      // Rolled back: still a complete schema 1 file with every row.
+      final still = v1.DatabaseAtV1(schema.newConnection());
+      expect(await still.select(still.habits).get(), hasLength(1));
+      expect(await still.select(still.checkIns).get(), hasLength(4));
+      expect((await still.select(still.flags).getSingle()).day4Celebrated, 1);
+      await still.close();
+
+      final db = StickDatabase.forTesting(schema.newConnection());
+      addTearDown(db.close);
+      await verifier.migrateAndValidate(db, 2);
+      final s = (await StickRepository(db).load(1))!;
+      expect(s.habit.lastWeeklyReplayDayNumber, 7);
+      expect(s.currentCheckIns, hasLength(4));
+      expect(s.clips, hasLength(2));
+      expect(s.current.wallCelebrated, isTrue);
+      expect(s.flags.selectedHabitId, 1);
+      expect(s.flags.homeStyle, HomeStyle.road);
+    },
+  );
+
+  test('a file with schema 2 columns is never taken for pre-1.1', () async {
+    final db = StickDatabase.forTesting(
+      NativeDatabase.memory(
+        setup: (raw) {
+          // A half-upgraded file: flags rebuilt (day4_celebrated gone), the
+          // rest still schema 1. user_version 2 so no migration runs here.
+          raw.execute(
+            'CREATE TABLE flags (id INTEGER NOT NULL PRIMARY KEY, '
+            "home_style TEXT NOT NULL DEFAULT 'bigNumber', "
+            "check_in_mode TEXT NOT NULL DEFAULT 'slide', "
+            'tips_seen INTEGER NOT NULL DEFAULT 0, selected_habit_id INTEGER, '
+            'free_habit_id INTEGER, pro_source TEXT, pro_checked_at INTEGER)',
+          );
+          raw.execute('PRAGMA user_version = 2');
+        },
+      ),
+    );
+    addTearDown(db.close);
+    expect(await db.isPre11(), isFalse);
+  });
+
   test('a fresh install creates schema 2 directly', () async {
     final db = StickDatabase.forTesting(NativeDatabase.memory());
     addTearDown(db.close);

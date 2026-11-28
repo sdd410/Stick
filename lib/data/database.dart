@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:path/path.dart' as p;
@@ -105,9 +107,14 @@ class Flags extends Table {
 
 @DriftDatabase(tables: [Habits, Attempts, CheckIns, Clips, Flags])
 class StickDatabase extends _$StickDatabase {
-  StickDatabase() : super(_openProduction());
+  StickDatabase() : debugUpgradeFault = null, super(_openProduction());
 
-  StickDatabase.forTesting(super.e);
+  StickDatabase.forTesting(super.e, {this.debugUpgradeFault});
+
+  /// Tests only: runs inside the 1→2 upgrade after every table was rebuilt,
+  /// to simulate a crash half way.
+  @visibleForTesting
+  final Future<void> Function()? debugUpgradeFault;
 
   @override
   int get schemaVersion => 2;
@@ -155,14 +162,32 @@ class StickDatabase extends _$StickDatabase {
     ],
   };
 
+  /// Columns only schema 2 has: a file holding any of them is never pre-1.1.
+  static const _schema2Markers = {
+    'attempts': 'habit_id',
+    'check_ins': 'habit_id',
+    'clips': 'habit_id',
+    'flags': 'selected_habit_id',
+  };
+
   /// True for a schema 1 file from before 1.1: those builds also said
   /// schema 1 but lacked columns added since. Tables that don't exist are
-  /// not counted.
-  Future<bool> _isPre11() async {
-    for (final e in _schema1Columns.entries) {
-      final rows = await customSelect('PRAGMA table_info("${e.key}")').get();
+  /// not counted. A file with any schema 2 column is never pre-1.1, so a
+  /// half-upgraded file can't be mistaken for one and wiped.
+  @visibleForTesting
+  Future<bool> isPre11() async {
+    final columns = <String, Set<String>>{};
+    for (final table in _schema1Columns.keys) {
+      final rows = await customSelect('PRAGMA table_info("$table")').get();
       if (rows.isEmpty) continue;
-      final have = rows.map((r) => r.read<String>('name')).toSet();
+      columns[table] = rows.map((r) => r.read<String>('name')).toSet();
+    }
+    for (final e in _schema2Markers.entries) {
+      if (columns[e.key]?.contains(e.value) ?? false) return false;
+    }
+    for (final e in _schema1Columns.entries) {
+      final have = columns[e.key];
+      if (have == null) continue;
       if (e.value.any((c) => !have.contains(c))) return true;
     }
     return false;
@@ -170,10 +195,17 @@ class StickDatabase extends _$StickDatabase {
 
   /// 1.1 → 1.2: every row becomes habit 1's; the per-habit flags move from
   /// the global row to the habit (weekly replay) and its attempts (wall).
-  Future<void> _from1To2(Migrator m) async {
+  ///
+  /// One transaction: drift sets `user_version` only after this returns and
+  /// each [Migrator.alterTable] commits on its own, so without it a crash
+  /// half way would leave a half-upgraded file behind (nested transactions
+  /// become savepoints).
+  Future<void> _from1To2(Migrator m) => transaction(() => _from1To2Body(m));
+
+  Future<void> _from1To2Body(Migrator m) async {
     // Only the developer's phone ever had a pre-1.1 file (Android Auto
     // Backup can restore one after a reinstall): start over.
-    if (await _isPre11()) {
+    if (await isPre11()) {
       for (final t in allTables) {
         await customStatement('DROP TABLE IF EXISTS "${t.actualTableName}"');
       }
@@ -230,6 +262,8 @@ class StickDatabase extends _$StickDatabase {
         ],
       ),
     );
+
+    await debugUpgradeFault?.call();
 
     final habit1 = await (select(
       habits,
