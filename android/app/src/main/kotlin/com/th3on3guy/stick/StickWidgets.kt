@@ -150,8 +150,7 @@ object StickWidgets {
     ): RemoteViews {
         val data = payload(prefs)
         if (data != null && !data.optBoolean("pro", false)) {
-            return RemoteViews(context.packageName, R.layout.widget_locked)
-                .also { tap(context, it, "stick://pro") }
+            return locked(context, appWidgetId)
         }
         val habit = habitFor(data, prefs, appWidgetId)
             ?: return RemoteViews(context.packageName, R.layout.widget_message)
@@ -228,6 +227,64 @@ object StickWidgets {
             else -> base
         }
     }
+
+    /**
+     * The free-user widget: tile and text, centred both ways. Short and
+     * narrow (2x1) stacks a small tile over two short lines; short and wide
+     * keeps tile and text side by side on one line; tall (2x2 and up) stacks
+     * a big tile over larger text. The Pro line breaks only between "Stick
+     * Pro" and "Tap to unlock", never inside a phrase.
+     */
+    private fun locked(context: Context, appWidgetId: Int): RemoteViews {
+        fun make(layout: Int, oneLine: Boolean): RemoteViews {
+            val v = RemoteViews(context.packageName, layout)
+            v.setTextViewText(R.id.widget_locked_line2, lockedLine2(context, oneLine))
+            tap(context, v, "stick://pro")
+            return v
+        }
+        val mini = make(R.layout.widget_locked_mini, false)
+        val row = make(R.layout.widget_locked, true)
+        val stack = make(R.layout.widget_locked_stack, false)
+        val stackWide = make(R.layout.widget_locked_stack, true)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // The launcher picks the largest entry that fits.
+            return RemoteViews(
+                linkedMapOf(
+                    SizeF(1f, 1f) to mini,
+                    SizeF(LOCKED_ROW_DP, 1f) to row,
+                    SizeF(1f, LOCKED_TALL_DP) to stack,
+                    SizeF(LOCKED_ONE_LINE_DP, LOCKED_TALL_DP) to stackWide,
+                ),
+            )
+        }
+        val (w, h) = sizeDp(context, appWidgetId)
+        return when {
+            h >= LOCKED_TALL_DP && w >= LOCKED_ONE_LINE_DP -> stackWide
+            h >= LOCKED_TALL_DP -> stack
+            w >= LOCKED_ROW_DP -> row
+            else -> mini
+        }
+    }
+
+    /** "Stick Pro" lime, then "Tap to unlock" white: after " · " or on a new line. */
+    private fun lockedLine2(context: Context, oneLine: Boolean): CharSequence {
+        val pro = context.getString(R.string.widget_locked_pro)
+        val rest = context.getString(R.string.widget_locked_rest)
+        val text = if (oneLine) "$pro \u00B7 $rest" else "$pro\n$rest"
+        val out = SpannableString(text)
+        out.setSpan(ForegroundColorSpan(LIME), 0, pro.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        return out
+    }
+
+    /**
+     * Width from which a short locked widget goes side by side (tile 34dp +
+     * both lines at 13sp need ~230dp), width from which the "Stick Pro ·
+     * Tap to unlock" line fits on one line in the stack (14sp, ~152dp text
+     * plus padding), and the height from which it stacks big.
+     */
+    private const val LOCKED_ROW_DP = 250f
+    private const val LOCKED_ONE_LINE_DP = 180f
+    private const val LOCKED_TALL_DP = 170f
 
     private enum class Dots(val layout: Int) {
         NORMAL(R.layout.widget_block_week),
