@@ -21,7 +21,7 @@ import 'support/home_helpers.dart';
 
 class _Sink implements ReminderSink {
   @override
-  Future<void> reschedule(Snapshot? s, DateTime now) async {}
+  Future<void> reschedule(List<Snapshot> habits, DateTime now) async {}
   @override
   Future<bool> requestPermission() async => true;
 }

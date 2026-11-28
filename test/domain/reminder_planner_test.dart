@@ -169,4 +169,12 @@ void main() {
     expect(p.first.id, 101);
     expect(p.first.at, DateTime(2026, 11, 22, 0, 30));
   });
+
+  test('slot shifts ids so two habits never collide', () {
+    final a = planReminders(snap(), morning, slot: 0).map((r) => r.id).toSet();
+    final b = planReminders(snap(), morning, slot: 1).map((r) => r.id).toSet();
+    expect(a.intersection(b), isEmpty);
+    expect(a.every((id) => id >= 100 && id < 200), isTrue);
+    expect(b.every((id) => id >= 200 && id < 300), isTrue);
+  });
 }

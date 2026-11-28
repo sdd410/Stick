@@ -23,13 +23,21 @@ class PlannedReminder {
 
 const _firstId = 100;
 
+/// Ids are `100 * (slot + 1) + k`, so habits in different slots never collide
+/// (days is at most 28, under the 100 a slot gets).
+///
 /// One reminder per day for the next [days] days (28, so a month away from
 /// the app still gets nudged), at the habit's reminder time.
 ///
 /// Days after today are planned pessimistically: no further check-ins happen
 /// (a check-in happens in the app, which re-plans). The engine decides what
 /// each day looks like, so pause and quit-day rules live in one place.
-List<PlannedReminder> planReminders(Snapshot s, DateTime now, {int days = 28}) {
+List<PlannedReminder> planReminders(
+  Snapshot s,
+  DateTime now, {
+  int slot = 0,
+  int days = 28,
+}) {
   final today = dayKeyOf(now);
   final previous = previousForQuitDay(s.ended);
   final checkIns = s.currentCheckIns;
@@ -49,7 +57,7 @@ List<PlannedReminder> planReminders(Snapshot s, DateTime now, {int days = 28}) {
       flags: s.flags,
       today: key,
     );
-    out.add(_reminderFor(_firstId + k, at, s, state));
+    out.add(_reminderFor(_firstId * (slot + 1) + k, at, s, state));
   }
   return out;
 }

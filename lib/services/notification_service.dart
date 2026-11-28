@@ -50,28 +50,31 @@ class NotificationService implements ReminderSink {
   }
 
   @override
-  Future<void> reschedule(Snapshot? s, DateTime now) async {
+  Future<void> reschedule(List<Snapshot> habits, DateTime now) async {
     await _plugin.cancelAll();
-    if (s == null) return;
-    for (final r in planReminders(s, now)) {
-      await _plugin.zonedSchedule(
-        id: r.id,
-        title: r.title,
-        body: r.body,
-        scheduledDate: tz.TZDateTime(
-          tz.local,
-          r.at.year,
-          r.at.month,
-          r.at.day,
-          r.at.hour,
-          r.at.minute,
-        ),
-        notificationDetails: _details,
-        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-        payload: r.payload,
-      );
+    for (var slot = 0; slot < habits.length; slot++) {
+      for (final r in planReminders(habits[slot], now, slot: slot)) {
+        await _schedule(r);
+      }
     }
   }
+
+  Future<void> _schedule(PlannedReminder r) => _plugin.zonedSchedule(
+    id: r.id,
+    title: r.title,
+    body: r.body,
+    scheduledDate: tz.TZDateTime(
+      tz.local,
+      r.at.year,
+      r.at.month,
+      r.at.day,
+      r.at.hour,
+      r.at.minute,
+    ),
+    notificationDetails: _details,
+    androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+    payload: r.payload,
+  );
 
   @override
   Future<bool> requestPermission() async {

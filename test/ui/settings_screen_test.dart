@@ -27,7 +27,8 @@ class SyncDeleteFiles extends ClipFiles {
 class CountingSink implements ReminderSink {
   int reschedules = 0;
   @override
-  Future<void> reschedule(Snapshot? s, DateTime now) async => reschedules++;
+  Future<void> reschedule(List<Snapshot> habits, DateTime now) async =>
+      reschedules++;
   @override
   Future<bool> requestPermission() async => true;
 }

@@ -13,14 +13,14 @@ import 'package:stick/services/clip_files.dart';
 
 class CountingSink implements ReminderSink {
   int reschedules = 0;
-  Snapshot? last;
+  List<Snapshot> last = const [];
   bool permission = true;
   bool throws = false;
 
   @override
-  Future<void> reschedule(Snapshot? s, DateTime now) async {
+  Future<void> reschedule(List<Snapshot> habits, DateTime now) async {
     reschedules++;
-    last = s;
+    last = habits;
     if (throws) throw StateError('boom');
   }
 
@@ -135,7 +135,7 @@ void main() {
     await c.open();
     // Before setup the sink is told there is nothing to remind about.
     expect(sink.reschedules, 1);
-    expect(sink.last, isNull);
+    expect(sink.last, isEmpty);
     var n = 1;
     Future<void> expectBump(Future<void> Function() act) async {
       await act();
@@ -163,16 +163,87 @@ void main() {
       reminderMinutes: 480,
     );
     expect(sink.reschedules, before + 1);
-    expect(sink.last!.habit.reminderMinutes, 480);
+    expect(sink.last.single.habit.reminderMinutes, 480);
     expect(c.snapshot!.habit.tiny, isNull);
     expect(c.snapshot!.habit.createdAt, DateTime(2026, 11, 20, 12));
+  });
+
+  Future<void> second() => c.createHabit(
+    name: 'Read',
+    tiny: 'One page',
+    why: 'Calm',
+    reminderMinutes: 1200,
+  );
+
+  test('a second habit becomes selected and both get reminders', () async {
+    await setup();
+    await second();
+    expect(sink.last.map((s) => s.habit.id), [1, 2]);
+    expect(c.selectedHabitId, 2);
+    expect(c.snapshot!.habit.name, 'Read');
+    expect(c.habits.map((h) => h.id), [1, 2]);
+    expect(c.homes.keys, [1, 2]);
+    expect(c.remindedHabitIds, {1, 2});
+  });
+
+  test('checkIn only touches the selected habit', () async {
+    await setup();
+    await second();
+    await c.checkIn();
+    expect(c.homes[2]!.checkedInToday, isTrue);
+    expect(c.homes[1]!.checkedInToday, isFalse);
+  });
+
+  test('selectHabit switches snapshot and home', () async {
+    await setup();
+    await second();
+    await c.selectHabit(1);
+    expect(c.selectedHabitId, 1);
+    expect(c.snapshot!.habit.name, 'Walk');
+    expect(c.home, same(c.homes[1]));
+    // The choice survives a reopen.
+    await c.open();
+    expect(c.selectedHabitId, 1);
+  });
+
+  test('a stale selected id falls back to the first live habit', () async {
+    await setup();
+    await second();
+    await repo.setFlags((await repo.flags()).copyWith(selectedHabitId: 99));
+    await c.open();
+    expect(c.selectedHabitId, 1);
+    expect(c.needsSetup, isFalse);
+  });
+
+  test(
+    'freshStart on one of two habits keeps the other and its reminders',
+    () async {
+      await setup();
+      await second();
+      await c.freshStart(keepClips: false);
+      expect(c.needsSetup, isFalse);
+      expect(c.habits.map((h) => h.id), [1]);
+      expect(c.selectedHabitId, 1);
+      expect(sink.last.map((s) => s.habit.id), [1]);
+    },
+  );
+
+  test('open records the first miss of every paused habit', () async {
+    await setup();
+    await second();
+    now = DateTime(2026, 11, 30, 12);
+    await c.open();
+    expect(c.homes[1]!.paused, isTrue);
+    expect(c.homes[2]!.paused, isTrue);
+    expect(c.homes[1]!.firstMissToRecord, isNull);
+    expect(c.homes[2]!.firstMissToRecord, isNull);
   });
 
   test('freshStart returns to setup', () async {
     await setup();
     await c.freshStart(keepClips: false);
     expect(c.needsSetup, isTrue);
-    expect(sink.last, isNull); // pending reminders get cancelled
+    expect(sink.last, isEmpty); // pending reminders get cancelled
   });
 
   test('blank tiny is stored as null', () async {
