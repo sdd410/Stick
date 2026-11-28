@@ -141,14 +141,24 @@ final navigatorKey = GlobalKey<NavigatorState>();
 /// the root then switches to the Home tab.
 final homeRequests = ValueNotifier<int>(0);
 
-/// Opens the replay from a tapped "paused" reminder. Does nothing if there is
-/// no navigator yet or no clips.
+/// Opens the replay from a tapped "paused" reminder. [habitId] (from a
+/// `replay:<id>` payload) selects that habit first, if it exists and is not
+/// archived, so its own messages play. Does nothing if there is no navigator
+/// yet or no clips.
 Future<void> openReplayFromNotification(
   ClipFiles files, {
+  int? habitId,
   ClipPlayerFactory playerFactory = videoPlayerClipPlayer,
 }) async {
   final ctx = navigatorKey.currentContext;
   if (ctx == null || !ctx.mounted) return;
+  final c = StickScope.of(ctx);
+  if (habitId != null &&
+      c.homes.containsKey(habitId) &&
+      c.selectedHabitId != habitId) {
+    await c.selectHabit(habitId);
+  }
+  if (!ctx.mounted) return;
   await openReplay(ctx, files: files, playerFactory: playerFactory);
 }
 

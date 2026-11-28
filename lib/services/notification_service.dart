@@ -58,10 +58,8 @@ class NotificationService implements ReminderSink {
   @override
   Future<void> reschedule(List<Snapshot> habits, DateTime now) async {
     await _plugin.cancelAll();
-    for (var slot = 0; slot < habits.length; slot++) {
-      for (final r in planReminders(habits[slot], now, slot: slot)) {
-        await _schedule(r);
-      }
+    for (final r in planAllReminders(habits, now)) {
+      await _schedule(r);
     }
   }
 

@@ -6,6 +6,7 @@ import 'app.dart';
 import 'controller/pro_scope.dart';
 import 'controller/stick_controller.dart';
 import 'controller/stick_scope.dart';
+import 'domain/reminder_planner.dart' show parseReplayPayload;
 import 'domain/tiers.dart';
 import 'services/clip_files.dart';
 import 'services/clip_recorder.dart';
@@ -75,9 +76,11 @@ class _StickLifecycleState extends State<StickLifecycle>
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       try {
         await widget.ready;
-        if (await widget.launchPayload() == 'replay') {
+        final replay = parseReplayPayload(await widget.launchPayload());
+        if (replay != null) {
           await openReplayFromNotification(
             widget.files,
+            habitId: replay.habitId,
             playerFactory: widget.playerFactory,
           );
         }

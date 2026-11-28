@@ -393,6 +393,51 @@ void main() {
       expect(find.byType(ReplayScreen), findsOneWidget);
     });
 
+    testWidgets('replay:<id> selects that habit and plays its clips', (
+      t,
+    ) async {
+      late int walk;
+      late int read;
+      await t.runAsync(() async {
+        await c.open();
+        final files = ClipFiles(tmp);
+        await c.createHabit(name: 'Walk', why: 'x', reminderMinutes: 1140);
+        walk = c.selectedHabitId!;
+        final a = files.newPath(ClipType.voice, now);
+        File(a).writeAsBytesSync([1]);
+        await c.addClip(ClipType.voice, a, 3000);
+        await c.createHabit(name: 'Read', why: 'y', reminderMinutes: 1200);
+        read = c.selectedHabitId!;
+        final b = files.newPath(
+          ClipType.voice,
+          now.add(const Duration(seconds: 1)),
+        );
+        File(b).writeAsBytesSync([2]);
+        await c.addClip(ClipType.voice, b, 3000);
+      });
+      expect(c.selectedHabitId, read);
+      final walkClips = c.snapshotOf(walk)!.clips;
+      await t.pumpWidget(
+        StickLifecycle(
+          controller: c,
+          files: ClipFiles(tmp),
+          recorder: _Recorder(),
+          launchPayload: () async => 'replay:$walk',
+          playerFactory: _Player.new,
+        ),
+      );
+      await settle(t);
+      await settle(t);
+      expect(c.selectedHabitId, walk);
+      final replay = t.widget<ReplayScreen>(find.byType(ReplayScreen));
+      expect(replay.clips.map((x) => x.id), walkClips.map((x) => x.id));
+    });
+
+    testWidgets('replay:<unknown id> plays the selected habit', (t) async {
+      await boot(t, 'replay:99');
+      expect(find.byType(ReplayScreen), findsOneWidget);
+    });
+
     testWidgets('no payload stays on Home', (t) async {
       await boot(t, null);
       expect(find.byType(ReplayScreen), findsNothing);

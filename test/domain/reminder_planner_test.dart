@@ -121,7 +121,7 @@ void main() {
     for (final r in p.skip(1)) {
       expect(r.title, 'You left yourself a message');
       expect(r.body, 'Day 4 · paused. Tap to hear it.');
-      expect(r.payload, 'replay');
+      expect(r.payload, 'replay:1');
     }
   });
 
@@ -207,7 +207,115 @@ void main() {
       snap(checkInOffsets: [-3, -2, -1], clips: [clip()]),
       morning,
     );
-    expect(msg[1].payload, 'replay');
+    expect(msg[1].payload, 'replay:1');
     expect(msg[1].line, isNull);
+  });
+
+  group('named (2+ habits get reminders)', () {
+    test('quit-day, paused and message titles start with the habit', () {
+      final quit = planReminders(
+        snap(checkInOffsets: [-2, -1]),
+        morning,
+        named: true,
+      );
+      expect(
+        quit.first.title,
+        'Run · Day 3. This is where most people quit. Not you.',
+      );
+      final paused = planReminders(
+        snap(checkInOffsets: [-3, -2, -1]),
+        night,
+        named: true,
+      );
+      expect(paused.first.title, 'Run · Day 4 · paused');
+      final msg = planReminders(
+        snap(checkInOffsets: [-3, -2, -1], clips: [clip()]),
+        morning,
+        named: true,
+      );
+      expect(msg[1].title, 'Run: you left yourself a message');
+      expect(msg[1].body, 'Day 4 · paused. Tap to hear it.');
+      expect(msg[1].payload, 'replay:1');
+    });
+
+    test('learned quit day names the habit', () {
+      final ended = [
+        Attempt(
+          number: 1,
+          startDay: d(-30),
+          quitTarget: 3,
+          firstMissDay: 5,
+          finalDay: 5,
+          endedDay: d(-12),
+        ),
+      ];
+      final current = Attempt(number: 2, startDay: d(-5), quitTarget: 5);
+      final p = planReminders(
+        snap(ended: ended, current: current, checkInOffsets: [-4, -3, -2, -1]),
+        morning,
+        named: true,
+      );
+      expect(p.first.title, 'Run · Day 5. Last time you stopped here.');
+    });
+
+    test('the normal reminder already names it and stays the same', () {
+      final p = planReminders(
+        snap(checkInOffsets: [-3, -2, -1]),
+        morning,
+        named: true,
+      );
+      expect(p.first.title, 'Day 4 of Run');
+    });
+  });
+
+  group('replay payload', () {
+    test('carries the habit id', () {
+      expect(replayPayloadFor(7), 'replay:7');
+      expect(parseReplayPayload('replay:7'), (habitId: 7));
+    });
+
+    test('plain replay (1.1 reminders) means the selected habit', () {
+      expect(parseReplayPayload('replay'), (habitId: null));
+    });
+
+    test('anything else is not a replay', () {
+      expect(parseReplayPayload(null), isNull);
+      expect(parseReplayPayload(''), isNull);
+      expect(parseReplayPayload('replay:x'), isNull);
+      expect(parseReplayPayload('other'), isNull);
+    });
+  });
+
+  group('planAllReminders', () {
+    Snapshot other() => snap(
+      h: Habit(
+        id: 2,
+        name: 'Read',
+        tiny: null,
+        why: 'calm',
+        reminderMinutes: 1140,
+        createdAt: DateTime(2026, 11, 1),
+      ),
+      checkInOffsets: [-2, -1],
+    );
+
+    test('one habit keeps the plain wording', () {
+      final p = planAllReminders([
+        snap(checkInOffsets: [-2, -1]),
+      ], morning);
+      expect(p.first.title, 'Day 3. This is where most people quit. Not you.');
+    });
+
+    test('two habits are named, in their own slots', () {
+      final p = planAllReminders([
+        snap(checkInOffsets: [-2, -1]),
+        other(),
+      ], morning);
+      expect(p.length, 56);
+      expect(p[0].title, startsWith('Run · Day 3.'));
+      expect(p[0].id, 100);
+      expect(p[28].title, startsWith('Read · Day 3.'));
+      expect(p[28].id, 200);
+    });
   });
 }

@@ -10,6 +10,7 @@ import 'controller/stick_controller.dart';
 import 'data/database.dart';
 import 'data/repository.dart';
 import 'domain/entitlement.dart';
+import 'domain/reminder_planner.dart' show parseReplayPayload;
 import 'services/clip_files.dart';
 import 'services/clip_recorder.dart';
 import 'services/notification_service.dart';
@@ -57,7 +58,10 @@ Future<void> main() async {
   final ready = () async {
     try {
       await notifications.init((payload) {
-        if (payload == 'replay') openReplayFromNotification(files);
+        final replay = parseReplayPayload(payload);
+        if (replay != null) {
+          openReplayFromNotification(files, habitId: replay.habitId);
+        }
       });
     } catch (e) {
       // Reminders are best effort; the app still works without them.
