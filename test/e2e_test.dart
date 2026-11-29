@@ -232,17 +232,24 @@ void main() {
       await t.pumpAndSettle();
     }
 
-    Future<void> runSetup(String habit, String why) async {
-      await tapText('Start');
-      await tapText('Skip');
-      await tapText('Skip');
+    /// [short]: a habit next to others skips welcome, quiz and wall.
+    Future<void> runSetup(
+      String habit,
+      String why, {
+      bool short = false,
+    }) async {
+      if (!short) {
+        await tapText('Start');
+        await tapText('Skip');
+        await tapText('Skip');
+      }
       await tapText(habit);
       await tapText('Continue');
       await t.enterText(find.byType(TextField), why);
       await tapText('Continue');
       await tapText('Continue');
       await settle(t);
-      await tapText('Got it');
+      if (!short) await tapText('Got it');
       await tapText('I promise');
       await settle(t);
     }
@@ -257,7 +264,7 @@ void main() {
     await tapText('Add a habit');
     expect(find.text("You're on day 1 of Walk."), findsOneWidget);
     await tapText('Add anyway');
-    await runSetup('Read', 'Calm');
+    await runSetup('Read', 'Calm', short: true);
 
     // Back on Home with Read selected.
     expect(find.text('Read'), findsOneWidget);

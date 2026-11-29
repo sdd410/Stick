@@ -115,4 +115,10 @@ void main() {
     final habits = [h(1, day: 1), h(2, day: 5, archived: true)];
     expect(nudgeHabit(habits, {1: home(5)})?.id, 1);
   });
+
+  test('firstHabit picks the lowest id, archived included', () {
+    expect(firstHabit([h(5, archived: true), h(2), h(9)])?.id, 2);
+    expect(firstHabit([h(5, archived: true), h(7)])?.id, 5);
+    expect(firstHabit(const []), isNull);
+  });
 }

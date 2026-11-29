@@ -6,6 +6,7 @@ import '../../controller/stick_controller.dart';
 import '../../controller/stick_scope.dart';
 import '../../domain/battery_tip.dart';
 import '../../domain/entitlement.dart';
+import '../../domain/habit_access.dart' show firstHabit;
 import '../../domain/models.dart';
 import '../../domain/tiers.dart';
 import '../../services/clip_files.dart';
@@ -223,6 +224,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         MaterialPageRoute(
           builder: (ctx) => SetupFlow(
             replacing: (habitId: habitId, keepClips: keep),
+            copyFrom: firstHabit(c.habits),
             onRecordFirstClip: widget.onRecordFirstClip,
             onFinished: () {
               nav.popUntil((r) => r.isFirst);
