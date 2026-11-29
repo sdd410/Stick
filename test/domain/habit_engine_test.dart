@@ -2,11 +2,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:stick/domain/day_clock.dart';
 import 'package:stick/domain/habit_engine.dart';
 import 'package:stick/domain/models.dart';
+import 'package:stick/domain/onboarding.dart';
 
 const today = '2026-11-20';
 String d(int offset) => addDays(today, offset);
 
 final habit = Habit(
+  id: 1,
   name: 'Run',
   tiny: null,
   why: 'health',
@@ -46,11 +48,7 @@ Clip clip(int dayNumber) => Clip(
   attempt: 1,
 );
 
-const noFlags = Flags(
-  day4Celebrated: false,
-  lastWeeklyReplayDayNumber: null,
-  homeStyle: HomeStyle.bigNumber,
-);
+const noFlags = Flags(homeStyle: HomeStyle.bigNumber);
 
 HomeState compute({
   Attempt? a,
@@ -58,8 +56,9 @@ HomeState compute({
   List<CheckIn> checkIns = const [],
   List<Clip> clips = const [],
   Flags flags = noFlags,
+  Habit? h,
 }) => computeHomeState(
-  habit: habit,
+  habit: h ?? habit,
   attempt: a ?? attempt(startDay: today),
   previous: previous,
   checkIns: checkIns,
@@ -181,20 +180,48 @@ void main() {
     expect(s.lastQuitDay, 5);
   });
 
-  test('day 4 celebration once', () {
-    final a = attempt(startDay: d(-4));
-    final cis = checks([-4, -3]);
-    expect(compute(a: a, checkIns: cis).showDay4, false);
-    final four = checks([-4, -3, -2]);
-    expect(compute(a: a, checkIns: four).showDay4, true);
+  test('the wall shows after the check-in that reaches quit target + 1', () {
+    final a = attempt(startDay: d(-7), quitTarget: 7);
     expect(
-      compute(
-        a: a,
-        checkIns: four,
-        flags: noFlags.copyWith(day4Celebrated: true),
-      ).showDay4,
+      compute(a: a, checkIns: checks([-7, -6, -5, -4, -3, -2])).showWall,
       false,
     );
+    final seven = checks([-7, -6, -5, -4, -3, -2, -1]);
+    expect(compute(a: a, checkIns: seven).showWall, true);
+    expect(
+      compute(a: a.copyWith(wallCelebrated: true), checkIns: seven).showWall,
+      false,
+    );
+  });
+
+  test('the wall shows again on a new attempt', () {
+    final prev = attempt(number: 1, firstMissDay: 7, endedDay: d(-20));
+    final a = attempt(number: 2, startDay: d(-7), quitTarget: 7);
+    final s = compute(
+      a: a,
+      previous: prev,
+      checkIns: [
+        for (var o = -7; o <= -1; o++)
+          CheckIn(day: d(o), attempt: 2, tiny: false),
+      ],
+    );
+    expect(s.showWall, true);
+    expect(s.wallKnown, true);
+  });
+
+  test('wallKnown is false for a quiz "don\'t know" on attempt 1 and true '
+      'after a learned miss', () {
+    expect(compute().wallKnown, false); // no quiz
+    expect(
+      compute(h: habit.copyWith(quizQuitDay: QuitDayAnswer.notSure)).wallKnown,
+      false,
+    );
+    expect(
+      compute(h: habit.copyWith(quizQuitDay: QuitDayAnswer.day2)).wallKnown,
+      true,
+    );
+    final prev = attempt(number: 1, firstMissDay: 5, endedDay: d(-20));
+    expect(compute(a: attempt(number: 2), previous: prev).wallKnown, true);
   });
 
   test('weekly replay on day 7 only once and only with clips', () {
@@ -210,7 +237,7 @@ void main() {
         a: a,
         checkIns: six,
         clips: [clip(1)],
-        flags: noFlags.copyWith(lastWeeklyReplayDayNumber: 7),
+        h: habit.copyWith(lastWeeklyReplayDayNumber: 7),
       ).weeklyReplayDue,
       false,
     );
@@ -267,5 +294,16 @@ void main() {
   test('finalDayOf is check-ins plus one', () {
     expect(finalDayOf(checks([-2, -1])), 3);
     expect(finalDayOf([]), 1);
+  });
+
+  test('showDayFourteen after the 14th check-in, once per habit', () {
+    final a = attempt(startDay: d(-14));
+    List<CheckIn> n(int count) => checks([for (var i = count; i > 0; i--) -i]);
+    expect(compute(a: a, checkIns: n(13)).showDayFourteen, false);
+    expect(compute(a: a, checkIns: n(14)).showDayFourteen, true);
+    expect(compute(a: a, checkIns: n(14)).dayNumber, 15);
+    final seen = habit.copyWith(dayFourteenShown: true);
+    expect(compute(a: a, checkIns: n(14), h: seen).showDayFourteen, false);
+    expect(compute(a: a, checkIns: n(20), h: seen).showDayFourteen, false);
   });
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:flutter/services.dart';
+import 'package:home_widget/home_widget.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'app.dart' show openReplayFromNotification;
@@ -8,10 +9,15 @@ import 'lifecycle.dart';
 import 'controller/stick_controller.dart';
 import 'data/database.dart';
 import 'data/repository.dart';
+import 'domain/entitlement.dart';
+import 'domain/reminder_planner.dart' show parseReplayPayload;
 import 'services/clip_files.dart';
 import 'services/clip_recorder.dart';
 import 'services/notification_service.dart';
+import 'services/pro_service.dart';
+import 'services/purchase_store.dart';
 import 'services/splash_gate.dart';
+import 'services/widget_bridge.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -34,13 +40,28 @@ Future<void> main() async {
     clock: DateTime.now,
     reminders: notifications,
     clipFiles: files,
+    widgets: const HomeWidgetSink(),
+  );
+  final pro = ProService(
+    store: PlayPurchaseStore(
+      // Play does not say which base plan a subscription is on.
+      subscriptionPlanHint: () => switch (controller.entitlement.source) {
+        ProSource.yearly => ProPlan.yearly,
+        ProSource.monthly => ProPlan.monthly,
+        _ => null,
+      },
+    ),
+    controller: controller,
   );
   // Show the first frame right away and load behind the logo intro, so the
   // system splash does not wait for the database and the reminders.
   final ready = () async {
     try {
       await notifications.init((payload) {
-        if (payload == 'replay') openReplayFromNotification(files);
+        final replay = parseReplayPayload(payload);
+        if (replay != null) {
+          openReplayFromNotification(files, habitId: replay.habitId);
+        }
       });
     } catch (e) {
       // Reminders are best effort; the app still works without them.
@@ -51,6 +72,12 @@ Future<void> main() async {
     } catch (e) {
       // The app shows a retry screen (controller.loadError).
       debugPrint('initial open failed: $e');
+      return;
+    }
+    try {
+      await pro.refresh();
+    } catch (e) {
+      debugPrint('Pro check failed: $e');
     }
   }();
   runApp(
@@ -61,6 +88,9 @@ Future<void> main() async {
       launchPayload: notifications.launchPayload,
       ready: ready,
       splash: splash,
+      pro: pro,
+      widgetLaunch: HomeWidget.initiallyLaunchedFromHomeWidget,
+      widgetClicks: HomeWidget.widgetClicked,
     ),
   );
 }

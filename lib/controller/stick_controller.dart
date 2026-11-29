@@ -4,21 +4,28 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
 import '../data/repository.dart';
+import '../config.dart';
 import '../domain/day_clock.dart';
+import '../domain/entitlement.dart';
+import '../domain/habit_access.dart' as access;
 import '../domain/habit_engine.dart';
 import '../domain/models.dart';
 import '../domain/onboarding.dart';
+import '../domain/tiers.dart';
 import '../services/clip_files.dart';
+import '../services/widget_bridge.dart';
 
 abstract class ReminderSink {
-  Future<void> reschedule(Snapshot? s, DateTime now);
+  /// [habits] holds only the habits that should get reminders; each one's
+  /// index is its notification slot.
+  Future<void> reschedule(List<Snapshot> habits, DateTime now);
   Future<bool> requestPermission();
 }
 
 /// Stand-in until the real notification sink exists.
 class NoopReminderSink implements ReminderSink {
   @override
-  Future<void> reschedule(Snapshot? s, DateTime now) async {}
+  Future<void> reschedule(List<Snapshot> habits, DateTime now) async {}
 
   @override
   Future<bool> requestPermission() async => false;
@@ -30,27 +37,99 @@ class StickController extends ChangeNotifier {
     required Clock clock,
     required ReminderSink reminders,
     ClipFiles? clipFiles,
+    WidgetSink widgets = const NoopWidgetSink(),
+    bool allPro = allProBuild,
   }) : _repo = repo,
        _clock = clock,
        _reminders = reminders,
-       _clipFiles = clipFiles;
+       _clipFiles = clipFiles,
+       _widgets = widgets,
+       _allPro = allPro;
 
   final StickRepository _repo;
   final Clock _clock;
   final ReminderSink _reminders;
   final ClipFiles? _clipFiles;
+  final WidgetSink _widgets;
+  final bool _allPro;
+  Flags _flags = const Flags(homeStyle: HomeStyle.bigNumber);
 
-  Snapshot? _snapshot;
-  HomeState? _home;
+  List<Habit> _habits = const [];
+  final Map<int, Snapshot> _snapshots = {};
+  final Map<int, HomeState> _homes = {};
+  final Map<int, Snapshot> _archived = {};
+  int? _selected;
+
+  /// A read-only habit the user picked from the switcher to look at. Only
+  /// then may the selection rest on a habit that can't be checked into.
+  int? _viewing;
   bool _loaded = false;
   Object? _loadError;
 
-  Snapshot? get snapshot => _snapshot;
-  HomeState? get home => _home;
+  /// Every habit, archived ones included, in order.
+  List<Habit> get habits => _habits;
+
+  /// One home state per non-archived habit.
+  Map<int, HomeState> get homes => Map.unmodifiable(_homes);
+
+  int? get selectedHabitId => _selected;
+
+  /// The selected habit's snapshot and home state.
+  Snapshot? get snapshot => _selected == null ? null : _snapshots[_selected];
+  HomeState? get home => _selected == null ? null : _homes[_selected];
+
+  /// Any habit's snapshot, archived ones included (for the history).
+  Snapshot? snapshotOf(int habitId) =>
+      _snapshots[habitId] ?? _archived[habitId];
+
+  /// The stored Pro result with the offline rules applied.
+  Entitlement get entitlement => effectiveEntitlement(
+    stored: Entitlement(
+      source: _flags.proSource,
+      checkedAt: _flags.proCheckedAt,
+    ),
+    now: _clock(),
+    allPro: _allPro,
+  );
+
+  /// Habits that can be checked into: all live ones with Pro, else one.
+  Set<int> get usableHabitIds => access.usableHabitIds(
+    habits: _habits,
+    entitlement: entitlement,
+    freeHabitId: _flags.freeHabitId,
+  );
+
+  /// A free user (Pro ended) with 2 or more live habits who still has the
+  /// one change of usable habit.
+  bool get canSwitchFreeHabit =>
+      !entitlement.isPro &&
+      !_flags.freeSwitchUsed &&
+      _habits.where((h) => !h.archived).length >= 2;
+
+  /// False when archiving [habitId] would be a second free switch: without
+  /// Pro, the usable habit, the switch spent, other live habits around.
+  bool canArchive(int habitId) {
+    if (entitlement.isPro) return true;
+    final live = _habits.where((h) => !h.archived).length;
+    if (live < 2 || !usableHabitIds.contains(habitId)) return true;
+    return !_flags.freeSwitchUsed;
+  }
+
+  bool canCheckIn(int habitId) => usableHabitIds.contains(habitId);
+
+  /// A live habit that Pro ending made read-only.
+  bool isReadOnly(int habitId) =>
+      _homes.containsKey(habitId) && !canCheckIn(habitId);
+
+  /// True when the selected habit exists and can't be changed.
+  bool get _selectedReadOnly => _selected != null && isReadOnly(_selected!);
+
+  /// Habits that get reminders: the usable ones.
+  Set<int> get remindedHabitIds => usableHabitIds;
 
   /// False until the first load finishes, so the UI never flashes setup.
   bool get loaded => _loaded;
-  bool get needsSetup => _loaded && _snapshot == null;
+  bool get needsSetup => _loaded && _selected == null;
 
   /// The error of the last [open] that failed, or null. Cleared by the next
   /// successful [open]. The UI shows a retry screen while not [loaded].
@@ -61,19 +140,53 @@ class StickController extends ChangeNotifier {
   /// Today's day key (days start at 3 am).
   DayKey get today => _today;
 
-  Future<Snapshot?> _load() async {
-    var s = await _repo.load();
+  Future<void> _load() async {
+    final habits = await _repo.habits();
+    final flags = await _repo.flags();
+    final snapshots = <int, Snapshot>{};
+    final archived = <int, Snapshot>{};
+    final homes = <int, HomeState>{};
     final files = _clipFiles;
-    if (s != null && files != null) {
-      // Rows hold paths relative to the clip root; the app works with
-      // absolute ones.
-      s = s.withClips([
-        for (final c in s.clips) c.copyWith(path: files.resolve(c.path)),
-      ]);
+    for (final h in habits) {
+      var s = await _repo.load(h.id);
+      if (s == null) continue;
+      if (files != null) {
+        // Rows hold paths relative to the clip root; the app works with
+        // absolute ones.
+        s = s.withClips([
+          for (final c in s.clips) c.copyWith(path: files.resolve(c.path)),
+        ]);
+      }
+      if (h.archived) {
+        archived[h.id] = s;
+        continue;
+      }
+      snapshots[h.id] = s;
+      homes[h.id] = _compute(s);
     }
-    _snapshot = s;
-    _home = s == null ? null : _compute(s);
-    return s;
+    final wanted = flags.selectedHabitId;
+    _habits = habits;
+    _flags = flags;
+    _snapshots
+      ..clear()
+      ..addAll(snapshots);
+    _archived
+      ..clear()
+      ..addAll(archived);
+    _homes
+      ..clear()
+      ..addAll(homes);
+    // A stale or archived selection falls back to a live habit, so a user
+    // with habits never lands on setup. A read-only selection also moves to
+    // the usable habit, unless the user picked it to look at.
+    final usable = usableHabitIds;
+    final keep =
+        snapshots.containsKey(wanted) &&
+        (usable.contains(wanted) || wanted == _viewing);
+    _selected = keep
+        ? wanted
+        : snapshots.keys.where(usable.contains).firstOrNull ??
+              snapshots.keys.firstOrNull;
   }
 
   HomeState _compute(Snapshot s) {
@@ -99,19 +212,45 @@ class StickController extends ChangeNotifier {
   }
 
   /// Reminders are best effort: a failing sink must never block the UI.
-  Future<void> _reschedule(Snapshot? s) async {
+  Future<void> _reschedule() async {
     try {
-      await _reminders.reschedule(s, _clock());
+      final ids = remindedHabitIds;
+      await _reminders.reschedule([
+        for (final h in _habits)
+          if (ids.contains(h.id) && _snapshots[h.id] != null) _snapshots[h.id]!,
+      ], _clock());
     } catch (e, st) {
       debugPrint('Reminder reschedule failed: $e\n$st');
     }
   }
 
+  /// The home-screen widget is best effort too.
+  Future<void> _pushWidget() async {
+    try {
+      await _widgets.push(
+        widgetPayloadFor(
+          habits: _habits,
+          homes: _homes,
+          usable: usableHabitIds,
+          pro: canUse(Feature.homeWidget, entitlement),
+          today: _today,
+          checkIns: {
+            for (final e in _snapshots.entries)
+              e.key: [for (final c in e.value.currentCheckIns) c.day],
+          },
+        ),
+      );
+    } catch (e, st) {
+      debugPrint('Widget update failed: $e\n$st');
+    }
+  }
+
   Future<void> _refresh() async {
     try {
-      final s = await _load();
+      await _load();
       _loaded = true;
-      await _reschedule(s);
+      await _reschedule();
+      await _pushWidget();
     } finally {
       notifyListeners();
     }
@@ -145,21 +284,111 @@ class StickController extends ChangeNotifier {
   Future<void> open() => _run(() async {
     try {
       await _sweepClips(orphans: !_loaded);
-      var s = await _load();
-      final miss = _home?.firstMissToRecord;
-      if (s != null && miss != null) {
-        await _repo.recordFirstMiss(miss);
-        s = await _load();
+      await _load();
+      var recorded = false;
+      for (final e in _homes.entries.toList()) {
+        final miss = e.value.firstMissToRecord;
+        if (miss != null) {
+          await _repo.recordFirstMiss(e.key, miss);
+          recorded = true;
+        }
       }
+      if (recorded) await _load();
       _loaded = true;
       _loadError = null;
-      await _reschedule(s);
+      await _reschedule();
+      await _pushWidget();
     } catch (e) {
       _loadError = e;
       rethrow;
     } finally {
       notifyListeners();
     }
+  });
+
+  /// Shows another habit. Ignored for an unknown or archived id.
+  Future<void> selectHabit(int id) => _run(() async {
+    if (!_snapshots.containsKey(id)) return;
+    _viewing = canCheckIn(id) ? null : id;
+    await _repo.setFlags((await _repo.flags()).copyWith(selectedHabitId: id));
+    await _refresh();
+  });
+
+  /// Archives or restores a habit. Archiving stops its reminders (only
+  /// usable habits get them) and moves the selection to the next live habit.
+  /// The last live habit can't be archived. Anyone can restore; without Pro
+  /// the restored habit is read-only and the usable one stays usable.
+  Future<void> setArchived(int habitId, bool archived) => _run(() async {
+    final h = _habits.where((x) => x.id == habitId).firstOrNull;
+    if (h == null || h.archived == archived) return;
+    if (archived) {
+      final live = [
+        for (final x in _habits)
+          if (!x.archived) x.id,
+      ];
+      if (live.length < 2) return;
+      if (!canArchive(habitId)) return;
+      // Archiving the usable habit hands usability to another one: that is
+      // the free user's one switch.
+      if (!entitlement.isPro && usableHabitIds.contains(habitId)) {
+        await _repo.setFlags(
+          (await _repo.flags()).copyWith(freeSwitchUsed: true),
+        );
+      }
+      await _repo.updateHabit(h.copyWith(archived: true));
+      if (_selected == habitId) {
+        // The next live habit after it, wrapping; a usable one if any.
+        final i = live.indexOf(habitId);
+        final order = [...live.skip(i + 1), ...live.take(i)];
+        final usable = usableHabitIds;
+        final next = order.where(usable.contains).firstOrNull ?? order.first;
+        await _repo.setFlags(
+          (await _repo.flags()).copyWith(selectedHabitId: next),
+        );
+      }
+    } else {
+      // Without Pro the restored habit comes back read-only. Pin the habit
+      // that is usable now first: otherwise the "oldest" default could make
+      // an older restored habit the usable one behind the user's back.
+      if (!entitlement.isPro) {
+        final current = usableHabitIds.firstOrNull;
+        if (current != null && current != _flags.freeHabitId) {
+          await _repo.setFlags(
+            (await _repo.flags()).copyWith(freeHabitId: current),
+          );
+        }
+      }
+      await _repo.updateHabit(h.copyWith(archived: false));
+    }
+    await _refresh();
+  });
+
+  /// Stores what a successful Play query found. Never call it after a failed
+  /// query: the stored result (and its 7-day grace) must stay.
+  Future<void> recordOwned(OwnedPurchases owned) => _run(() async {
+    final e = fromOwned(owned, _clock());
+    final f = await _repo.flags();
+    await _repo.setFlags(
+      f.copyWith(
+        proSource: e.source,
+        proCheckedAt: e.checkedAt,
+        // Pro again: the one free switch is back for the next time it ends.
+        freeSwitchUsed: e.isPro ? false : null,
+      ),
+    );
+    await _refresh();
+  });
+
+  /// The free user's one change of usable habit: ignored for an unknown or
+  /// archived id, with Pro, for the habit that is already usable, and once
+  /// the switch is spent. Pro again gives it back.
+  Future<void> setFreeHabit(int id) => _run(() async {
+    if (!_habits.any((h) => h.id == id && !h.archived)) return;
+    if (!canSwitchFreeHabit || usableHabitIds.contains(id)) return;
+    await _repo.setFlags(
+      (await _repo.flags()).copyWith(freeHabitId: id, freeSwitchUsed: true),
+    );
+    await _refresh();
   });
 
   Future<void> createHabit({
@@ -176,6 +405,7 @@ class StickController extends ChangeNotifier {
     final t = tiny?.trim();
     await _repo.createHabit(
       Habit(
+        id: 0,
         name: name.trim(),
         tiny: (t == null || t.isEmpty) ? null : t,
         why: why.trim(),
@@ -191,6 +421,56 @@ class StickController extends ChangeNotifier {
     await _refresh();
   });
 
+  /// Fresh start on one habit while others exist: a new habit (set up by
+  /// the user) takes [oldId]'s place in the list and is selected. No Pro
+  /// gate: it replaces, it does not add. Kept clips move to the new habit.
+  /// If [oldId] was the free user's usable habit, the new one is.
+  Future<void> replaceHabit(
+    int oldId, {
+    required bool keepClips,
+    required String name,
+    String? tiny,
+    required String why,
+    required int reminderMinutes,
+    String emoji = defaultEmoji,
+    String? templateId,
+    QuitDayAnswer? quizQuitDay,
+    QuitReason? quizReason,
+  }) => _run(() async {
+    final wasFreeUsable = !entitlement.isPro && usableHabitIds.contains(oldId);
+    final now = _clock();
+    final t = tiny?.trim();
+    final r = await _repo.replaceHabit(
+      oldId,
+      Habit(
+        id: 0,
+        name: name.trim(),
+        tiny: (t == null || t.isEmpty) ? null : t,
+        why: why.trim(),
+        reminderMinutes: reminderMinutes,
+        createdAt: now,
+        emoji: emoji,
+        templateId: templateId,
+        quizQuitDay: quizQuitDay,
+        quizReason: quizReason,
+      ),
+      dayKeyOf(now),
+      keepClips: keepClips,
+    );
+    final id = r.id;
+    if (id != null && wasFreeUsable) {
+      await _repo.setFlags((await _repo.flags()).copyWith(freeHabitId: id));
+    }
+    final files = _clipFiles;
+    await _deleteFiles(
+      files == null ? r.deletedPaths : r.deletedPaths.map(files.resolve),
+    );
+    // The user just set it up: show it, even if it is read-only.
+    _viewing = id;
+    await _refresh();
+    if (id != null && canCheckIn(id)) _viewing = null;
+  });
+
   /// Edits the habit after setup. Changing the reminder time re-plans the
   /// reminders, because every op ends in [_refresh].
   Future<void> updateHabit({
@@ -199,8 +479,8 @@ class StickController extends ChangeNotifier {
     required String why,
     required int reminderMinutes,
   }) => _run(() async {
-    final s = _snapshot;
-    if (s == null) return;
+    final s = snapshot;
+    if (s == null || _selectedReadOnly) return;
     final t = tiny?.trim();
     await _repo.updateHabit(
       s.habit.copyWith(
@@ -217,24 +497,35 @@ class StickController extends ChangeNotifier {
       _reminders.requestPermission();
 
   Future<void> checkIn() => _run(() async {
-    final h = _home;
-    if (h == null) return;
-    await _repo.checkIn(_today, tiny: h.rescue != RescueReason.none);
+    final s = snapshot;
+    final h = home;
+    if (s == null || h == null || !canCheckIn(s.habit.id)) return;
+    await _repo.checkIn(
+      s.habit.id,
+      _today,
+      tiny: h.rescue != RescueReason.none,
+    );
     await _refresh();
   });
 
   Future<void> pickBackUp() => _run(() async {
-    await _repo.pickBackUp(_today);
+    final s = snapshot;
+    if (s == null || _selectedReadOnly) return;
+    await _repo.pickBackUp(s.habit.id, _today);
     await _refresh();
   });
 
   Future<void> resetAttempt() => _run(() async {
-    await _repo.resetAttempt(_today);
+    final s = snapshot;
+    if (s == null || _selectedReadOnly) return;
+    await _repo.resetAttempt(s.habit.id, _today);
     await _refresh();
   });
 
   Future<void> freshStart({required bool keepClips}) => _run(() async {
-    final paths = await _repo.freshStart(keepClips: keepClips);
+    final s = snapshot;
+    if (s == null) return;
+    final paths = await _repo.freshStart(s.habit.id, keepClips: keepClips);
     final files = _clipFiles;
     await _deleteFiles(files == null ? paths : paths.map(files.resolve));
     await _refresh();
@@ -254,9 +545,18 @@ class StickController extends ChangeNotifier {
 
   Future<void> addClip(ClipType type, String path, int durationMs) =>
       _run(() async {
-        final h = _home;
-        if (h == null) throw StateError('No habit to attach the clip to');
+        final s = snapshot;
+        final h = home;
+        if (s == null || h == null) {
+          throw StateError('No habit to attach the clip to');
+        }
+        // Throws rather than ignoring it, so the record screen says it
+        // could not save and deletes the file.
+        if (_selectedReadOnly) {
+          throw StateError('This habit is read-only');
+        }
         await _repo.addClip(
+          s.habit.id,
           type,
           _clipFiles?.relative(path) ?? path,
           h.dayNumber,
@@ -268,18 +568,35 @@ class StickController extends ChangeNotifier {
       });
 
   Future<void> deleteClip(int id) => _run(() async {
-    final clip = _snapshot?.clips.where((c) => c.id == id).firstOrNull;
+    final clip = snapshot?.clips.where((c) => c.id == id).firstOrNull;
     await _repo.deleteClip(id);
     if (clip != null) await _deleteFiles([clip.path]);
     await _refresh();
   });
 
-  Future<void> markDay4Seen() =>
-      _setFlags((f, _) => f.copyWith(day4Celebrated: true));
+  Future<void> markWallSeen() => _run(() async {
+    final s = snapshot;
+    if (s == null) return;
+    await _repo.markWallCelebrated(s.habit.id, s.current.number);
+    await _refresh();
+  });
 
-  Future<void> markWeeklyReplaySeen() => _setFlags(
-    (f, home) => f.copyWith(lastWeeklyReplayDayNumber: home?.dayNumber),
-  );
+  /// The day-14 share card was shown for the selected habit; never again.
+  Future<void> markDayFourteenSeen() => _run(() async {
+    final s = snapshot;
+    if (s == null) return;
+    await _repo.updateHabit(s.habit.copyWith(dayFourteenShown: true));
+    await _refresh();
+  });
+
+  Future<void> markWeeklyReplaySeen() => _run(() async {
+    final s = snapshot;
+    if (s == null) return;
+    await _repo.updateHabit(
+      s.habit.copyWith(lastWeeklyReplayDayNumber: home?.dayNumber),
+    );
+    await _refresh();
+  });
 
   Future<void> setHomeStyle(HomeStyle s) =>
       _setFlags((f, _) => f.copyWith(homeStyle: s));
@@ -292,9 +609,9 @@ class StickController extends ChangeNotifier {
 
   Future<void> _setFlags(Flags Function(Flags, HomeState?) change) =>
       _run(() async {
-        final s = _snapshot;
+        final s = snapshot;
         if (s == null) return;
-        await _repo.setFlags(change(s.flags, _home));
+        await _repo.setFlags(change(s.flags, home));
         await _refresh();
       });
 }

@@ -105,6 +105,59 @@ class $HabitsTable extends Habits with TableInfo<$HabitsTable, Habit> {
         type: DriftSqlType.string,
         requiredDuringInsert: false,
       ).withConverter<QuitReason?>($HabitsTable.$converterquizReasonn);
+  static const VerificationMeta _archivedMeta = const VerificationMeta(
+    'archived',
+  );
+  @override
+  late final GeneratedColumn<bool> archived = GeneratedColumn<bool>(
+    'archived',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("archived" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _positionMeta = const VerificationMeta(
+    'position',
+  );
+  @override
+  late final GeneratedColumn<int> position = GeneratedColumn<int>(
+    'position',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _lastWeeklyReplayDayNumberMeta =
+      const VerificationMeta('lastWeeklyReplayDayNumber');
+  @override
+  late final GeneratedColumn<int> lastWeeklyReplayDayNumber =
+      GeneratedColumn<int>(
+        'last_weekly_replay_day_number',
+        aliasedName,
+        true,
+        type: DriftSqlType.int,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _dayFourteenShownMeta = const VerificationMeta(
+    'dayFourteenShown',
+  );
+  @override
+  late final GeneratedColumn<bool> dayFourteenShown = GeneratedColumn<bool>(
+    'day_fourteen_shown',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("day_fourteen_shown" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -117,6 +170,10 @@ class $HabitsTable extends Habits with TableInfo<$HabitsTable, Habit> {
     templateId,
     quizQuitDay,
     quizReason,
+    archived,
+    position,
+    lastWeeklyReplayDayNumber,
+    dayFourteenShown,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -186,6 +243,36 @@ class $HabitsTable extends Habits with TableInfo<$HabitsTable, Habit> {
         templateId.isAcceptableOrUnknown(data['template_id']!, _templateIdMeta),
       );
     }
+    if (data.containsKey('archived')) {
+      context.handle(
+        _archivedMeta,
+        archived.isAcceptableOrUnknown(data['archived']!, _archivedMeta),
+      );
+    }
+    if (data.containsKey('position')) {
+      context.handle(
+        _positionMeta,
+        position.isAcceptableOrUnknown(data['position']!, _positionMeta),
+      );
+    }
+    if (data.containsKey('last_weekly_replay_day_number')) {
+      context.handle(
+        _lastWeeklyReplayDayNumberMeta,
+        lastWeeklyReplayDayNumber.isAcceptableOrUnknown(
+          data['last_weekly_replay_day_number']!,
+          _lastWeeklyReplayDayNumberMeta,
+        ),
+      );
+    }
+    if (data.containsKey('day_fourteen_shown')) {
+      context.handle(
+        _dayFourteenShownMeta,
+        dayFourteenShown.isAcceptableOrUnknown(
+          data['day_fourteen_shown']!,
+          _dayFourteenShownMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -239,6 +326,22 @@ class $HabitsTable extends Habits with TableInfo<$HabitsTable, Habit> {
           data['${effectivePrefix}quiz_reason'],
         ),
       ),
+      archived: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}archived'],
+      )!,
+      position: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}position'],
+      )!,
+      lastWeeklyReplayDayNumber: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}last_weekly_replay_day_number'],
+      ),
+      dayFourteenShown: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}day_fourteen_shown'],
+      )!,
     );
   }
 
@@ -270,6 +373,10 @@ class Habit extends DataClass implements Insertable<Habit> {
   final String? templateId;
   final QuitDayAnswer? quizQuitDay;
   final QuitReason? quizReason;
+  final bool archived;
+  final int position;
+  final int? lastWeeklyReplayDayNumber;
+  final bool dayFourteenShown;
   const Habit({
     required this.id,
     required this.name,
@@ -281,6 +388,10 @@ class Habit extends DataClass implements Insertable<Habit> {
     this.templateId,
     this.quizQuitDay,
     this.quizReason,
+    required this.archived,
+    required this.position,
+    this.lastWeeklyReplayDayNumber,
+    required this.dayFourteenShown,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -307,6 +418,14 @@ class Habit extends DataClass implements Insertable<Habit> {
         $HabitsTable.$converterquizReasonn.toSql(quizReason),
       );
     }
+    map['archived'] = Variable<bool>(archived);
+    map['position'] = Variable<int>(position);
+    if (!nullToAbsent || lastWeeklyReplayDayNumber != null) {
+      map['last_weekly_replay_day_number'] = Variable<int>(
+        lastWeeklyReplayDayNumber,
+      );
+    }
+    map['day_fourteen_shown'] = Variable<bool>(dayFourteenShown);
     return map;
   }
 
@@ -328,6 +447,13 @@ class Habit extends DataClass implements Insertable<Habit> {
       quizReason: quizReason == null && nullToAbsent
           ? const Value.absent()
           : Value(quizReason),
+      archived: Value(archived),
+      position: Value(position),
+      lastWeeklyReplayDayNumber:
+          lastWeeklyReplayDayNumber == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastWeeklyReplayDayNumber),
+      dayFourteenShown: Value(dayFourteenShown),
     );
   }
 
@@ -351,6 +477,12 @@ class Habit extends DataClass implements Insertable<Habit> {
       quizReason: $HabitsTable.$converterquizReasonn.fromJson(
         serializer.fromJson<String?>(json['quizReason']),
       ),
+      archived: serializer.fromJson<bool>(json['archived']),
+      position: serializer.fromJson<int>(json['position']),
+      lastWeeklyReplayDayNumber: serializer.fromJson<int?>(
+        json['lastWeeklyReplayDayNumber'],
+      ),
+      dayFourteenShown: serializer.fromJson<bool>(json['dayFourteenShown']),
     );
   }
   @override
@@ -371,6 +503,12 @@ class Habit extends DataClass implements Insertable<Habit> {
       'quizReason': serializer.toJson<String?>(
         $HabitsTable.$converterquizReasonn.toJson(quizReason),
       ),
+      'archived': serializer.toJson<bool>(archived),
+      'position': serializer.toJson<int>(position),
+      'lastWeeklyReplayDayNumber': serializer.toJson<int?>(
+        lastWeeklyReplayDayNumber,
+      ),
+      'dayFourteenShown': serializer.toJson<bool>(dayFourteenShown),
     };
   }
 
@@ -385,6 +523,10 @@ class Habit extends DataClass implements Insertable<Habit> {
     Value<String?> templateId = const Value.absent(),
     Value<QuitDayAnswer?> quizQuitDay = const Value.absent(),
     Value<QuitReason?> quizReason = const Value.absent(),
+    bool? archived,
+    int? position,
+    Value<int?> lastWeeklyReplayDayNumber = const Value.absent(),
+    bool? dayFourteenShown,
   }) => Habit(
     id: id ?? this.id,
     name: name ?? this.name,
@@ -396,6 +538,12 @@ class Habit extends DataClass implements Insertable<Habit> {
     templateId: templateId.present ? templateId.value : this.templateId,
     quizQuitDay: quizQuitDay.present ? quizQuitDay.value : this.quizQuitDay,
     quizReason: quizReason.present ? quizReason.value : this.quizReason,
+    archived: archived ?? this.archived,
+    position: position ?? this.position,
+    lastWeeklyReplayDayNumber: lastWeeklyReplayDayNumber.present
+        ? lastWeeklyReplayDayNumber.value
+        : this.lastWeeklyReplayDayNumber,
+    dayFourteenShown: dayFourteenShown ?? this.dayFourteenShown,
   );
   Habit copyWithCompanion(HabitsCompanion data) {
     return Habit(
@@ -417,6 +565,14 @@ class Habit extends DataClass implements Insertable<Habit> {
       quizReason: data.quizReason.present
           ? data.quizReason.value
           : this.quizReason,
+      archived: data.archived.present ? data.archived.value : this.archived,
+      position: data.position.present ? data.position.value : this.position,
+      lastWeeklyReplayDayNumber: data.lastWeeklyReplayDayNumber.present
+          ? data.lastWeeklyReplayDayNumber.value
+          : this.lastWeeklyReplayDayNumber,
+      dayFourteenShown: data.dayFourteenShown.present
+          ? data.dayFourteenShown.value
+          : this.dayFourteenShown,
     );
   }
 
@@ -432,7 +588,11 @@ class Habit extends DataClass implements Insertable<Habit> {
           ..write('emoji: $emoji, ')
           ..write('templateId: $templateId, ')
           ..write('quizQuitDay: $quizQuitDay, ')
-          ..write('quizReason: $quizReason')
+          ..write('quizReason: $quizReason, ')
+          ..write('archived: $archived, ')
+          ..write('position: $position, ')
+          ..write('lastWeeklyReplayDayNumber: $lastWeeklyReplayDayNumber, ')
+          ..write('dayFourteenShown: $dayFourteenShown')
           ..write(')'))
         .toString();
   }
@@ -449,6 +609,10 @@ class Habit extends DataClass implements Insertable<Habit> {
     templateId,
     quizQuitDay,
     quizReason,
+    archived,
+    position,
+    lastWeeklyReplayDayNumber,
+    dayFourteenShown,
   );
   @override
   bool operator ==(Object other) =>
@@ -463,7 +627,11 @@ class Habit extends DataClass implements Insertable<Habit> {
           other.emoji == this.emoji &&
           other.templateId == this.templateId &&
           other.quizQuitDay == this.quizQuitDay &&
-          other.quizReason == this.quizReason);
+          other.quizReason == this.quizReason &&
+          other.archived == this.archived &&
+          other.position == this.position &&
+          other.lastWeeklyReplayDayNumber == this.lastWeeklyReplayDayNumber &&
+          other.dayFourteenShown == this.dayFourteenShown);
 }
 
 class HabitsCompanion extends UpdateCompanion<Habit> {
@@ -477,6 +645,10 @@ class HabitsCompanion extends UpdateCompanion<Habit> {
   final Value<String?> templateId;
   final Value<QuitDayAnswer?> quizQuitDay;
   final Value<QuitReason?> quizReason;
+  final Value<bool> archived;
+  final Value<int> position;
+  final Value<int?> lastWeeklyReplayDayNumber;
+  final Value<bool> dayFourteenShown;
   const HabitsCompanion({
     this.id = const Value.absent(),
     this.name = const Value.absent(),
@@ -488,6 +660,10 @@ class HabitsCompanion extends UpdateCompanion<Habit> {
     this.templateId = const Value.absent(),
     this.quizQuitDay = const Value.absent(),
     this.quizReason = const Value.absent(),
+    this.archived = const Value.absent(),
+    this.position = const Value.absent(),
+    this.lastWeeklyReplayDayNumber = const Value.absent(),
+    this.dayFourteenShown = const Value.absent(),
   });
   HabitsCompanion.insert({
     this.id = const Value.absent(),
@@ -500,6 +676,10 @@ class HabitsCompanion extends UpdateCompanion<Habit> {
     this.templateId = const Value.absent(),
     this.quizQuitDay = const Value.absent(),
     this.quizReason = const Value.absent(),
+    this.archived = const Value.absent(),
+    this.position = const Value.absent(),
+    this.lastWeeklyReplayDayNumber = const Value.absent(),
+    this.dayFourteenShown = const Value.absent(),
   }) : name = Value(name),
        why = Value(why),
        reminderMinutes = Value(reminderMinutes),
@@ -515,6 +695,10 @@ class HabitsCompanion extends UpdateCompanion<Habit> {
     Expression<String>? templateId,
     Expression<String>? quizQuitDay,
     Expression<String>? quizReason,
+    Expression<bool>? archived,
+    Expression<int>? position,
+    Expression<int>? lastWeeklyReplayDayNumber,
+    Expression<bool>? dayFourteenShown,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -527,6 +711,11 @@ class HabitsCompanion extends UpdateCompanion<Habit> {
       if (templateId != null) 'template_id': templateId,
       if (quizQuitDay != null) 'quiz_quit_day': quizQuitDay,
       if (quizReason != null) 'quiz_reason': quizReason,
+      if (archived != null) 'archived': archived,
+      if (position != null) 'position': position,
+      if (lastWeeklyReplayDayNumber != null)
+        'last_weekly_replay_day_number': lastWeeklyReplayDayNumber,
+      if (dayFourteenShown != null) 'day_fourteen_shown': dayFourteenShown,
     });
   }
 
@@ -541,6 +730,10 @@ class HabitsCompanion extends UpdateCompanion<Habit> {
     Value<String?>? templateId,
     Value<QuitDayAnswer?>? quizQuitDay,
     Value<QuitReason?>? quizReason,
+    Value<bool>? archived,
+    Value<int>? position,
+    Value<int?>? lastWeeklyReplayDayNumber,
+    Value<bool>? dayFourteenShown,
   }) {
     return HabitsCompanion(
       id: id ?? this.id,
@@ -553,6 +746,11 @@ class HabitsCompanion extends UpdateCompanion<Habit> {
       templateId: templateId ?? this.templateId,
       quizQuitDay: quizQuitDay ?? this.quizQuitDay,
       quizReason: quizReason ?? this.quizReason,
+      archived: archived ?? this.archived,
+      position: position ?? this.position,
+      lastWeeklyReplayDayNumber:
+          lastWeeklyReplayDayNumber ?? this.lastWeeklyReplayDayNumber,
+      dayFourteenShown: dayFourteenShown ?? this.dayFourteenShown,
     );
   }
 
@@ -593,6 +791,20 @@ class HabitsCompanion extends UpdateCompanion<Habit> {
         $HabitsTable.$converterquizReasonn.toSql(quizReason.value),
       );
     }
+    if (archived.present) {
+      map['archived'] = Variable<bool>(archived.value);
+    }
+    if (position.present) {
+      map['position'] = Variable<int>(position.value);
+    }
+    if (lastWeeklyReplayDayNumber.present) {
+      map['last_weekly_replay_day_number'] = Variable<int>(
+        lastWeeklyReplayDayNumber.value,
+      );
+    }
+    if (dayFourteenShown.present) {
+      map['day_fourteen_shown'] = Variable<bool>(dayFourteenShown.value);
+    }
     return map;
   }
 
@@ -608,7 +820,11 @@ class HabitsCompanion extends UpdateCompanion<Habit> {
           ..write('emoji: $emoji, ')
           ..write('templateId: $templateId, ')
           ..write('quizQuitDay: $quizQuitDay, ')
-          ..write('quizReason: $quizReason')
+          ..write('quizReason: $quizReason, ')
+          ..write('archived: $archived, ')
+          ..write('position: $position, ')
+          ..write('lastWeeklyReplayDayNumber: $lastWeeklyReplayDayNumber, ')
+          ..write('dayFourteenShown: $dayFourteenShown')
           ..write(')'))
         .toString();
   }
@@ -619,6 +835,17 @@ class $AttemptsTable extends Attempts with TableInfo<$AttemptsTable, Attempt> {
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
   $AttemptsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _habitIdMeta = const VerificationMeta(
+    'habitId',
+  );
+  @override
+  late final GeneratedColumn<int> habitId = GeneratedColumn<int>(
+    'habit_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
   static const VerificationMeta _numberMeta = const VerificationMeta('number');
   @override
   late final GeneratedColumn<int> number = GeneratedColumn<int>(
@@ -626,7 +853,7 @@ class $AttemptsTable extends Attempts with TableInfo<$AttemptsTable, Attempt> {
     aliasedName,
     false,
     type: DriftSqlType.int,
-    requiredDuringInsert: false,
+    requiredDuringInsert: true,
   );
   static const VerificationMeta _startDayMeta = const VerificationMeta(
     'startDay',
@@ -694,8 +921,24 @@ class $AttemptsTable extends Attempts with TableInfo<$AttemptsTable, Attempt> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _wallCelebratedMeta = const VerificationMeta(
+    'wallCelebrated',
+  );
+  @override
+  late final GeneratedColumn<bool> wallCelebrated = GeneratedColumn<bool>(
+    'wall_celebrated',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("wall_celebrated" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
+    habitId,
     number,
     startDay,
     quitTarget,
@@ -703,6 +946,7 @@ class $AttemptsTable extends Attempts with TableInfo<$AttemptsTable, Attempt> {
     resumedDay,
     finalDay,
     endedDay,
+    wallCelebrated,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -716,11 +960,21 @@ class $AttemptsTable extends Attempts with TableInfo<$AttemptsTable, Attempt> {
   }) {
     final context = VerificationContext();
     final data = instance.toColumns(true);
+    if (data.containsKey('habit_id')) {
+      context.handle(
+        _habitIdMeta,
+        habitId.isAcceptableOrUnknown(data['habit_id']!, _habitIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_habitIdMeta);
+    }
     if (data.containsKey('number')) {
       context.handle(
         _numberMeta,
         number.isAcceptableOrUnknown(data['number']!, _numberMeta),
       );
+    } else if (isInserting) {
+      context.missing(_numberMeta);
     }
     if (data.containsKey('start_day')) {
       context.handle(
@@ -765,15 +1019,28 @@ class $AttemptsTable extends Attempts with TableInfo<$AttemptsTable, Attempt> {
         endedDay.isAcceptableOrUnknown(data['ended_day']!, _endedDayMeta),
       );
     }
+    if (data.containsKey('wall_celebrated')) {
+      context.handle(
+        _wallCelebratedMeta,
+        wallCelebrated.isAcceptableOrUnknown(
+          data['wall_celebrated']!,
+          _wallCelebratedMeta,
+        ),
+      );
+    }
     return context;
   }
 
   @override
-  Set<GeneratedColumn> get $primaryKey => {number};
+  Set<GeneratedColumn> get $primaryKey => {habitId, number};
   @override
   Attempt map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
     return Attempt(
+      habitId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}habit_id'],
+      )!,
       number: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}number'],
@@ -802,6 +1069,10 @@ class $AttemptsTable extends Attempts with TableInfo<$AttemptsTable, Attempt> {
         DriftSqlType.string,
         data['${effectivePrefix}ended_day'],
       ),
+      wallCelebrated: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}wall_celebrated'],
+      )!,
     );
   }
 
@@ -812,6 +1083,7 @@ class $AttemptsTable extends Attempts with TableInfo<$AttemptsTable, Attempt> {
 }
 
 class Attempt extends DataClass implements Insertable<Attempt> {
+  final int habitId;
   final int number;
   final String startDay;
   final int quitTarget;
@@ -819,7 +1091,9 @@ class Attempt extends DataClass implements Insertable<Attempt> {
   final String? resumedDay;
   final int? finalDay;
   final String? endedDay;
+  final bool wallCelebrated;
   const Attempt({
+    required this.habitId,
     required this.number,
     required this.startDay,
     required this.quitTarget,
@@ -827,10 +1101,12 @@ class Attempt extends DataClass implements Insertable<Attempt> {
     this.resumedDay,
     this.finalDay,
     this.endedDay,
+    required this.wallCelebrated,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
+    map['habit_id'] = Variable<int>(habitId);
     map['number'] = Variable<int>(number);
     map['start_day'] = Variable<String>(startDay);
     map['quit_target'] = Variable<int>(quitTarget);
@@ -846,11 +1122,13 @@ class Attempt extends DataClass implements Insertable<Attempt> {
     if (!nullToAbsent || endedDay != null) {
       map['ended_day'] = Variable<String>(endedDay);
     }
+    map['wall_celebrated'] = Variable<bool>(wallCelebrated);
     return map;
   }
 
   AttemptsCompanion toCompanion(bool nullToAbsent) {
     return AttemptsCompanion(
+      habitId: Value(habitId),
       number: Value(number),
       startDay: Value(startDay),
       quitTarget: Value(quitTarget),
@@ -866,6 +1144,7 @@ class Attempt extends DataClass implements Insertable<Attempt> {
       endedDay: endedDay == null && nullToAbsent
           ? const Value.absent()
           : Value(endedDay),
+      wallCelebrated: Value(wallCelebrated),
     );
   }
 
@@ -875,6 +1154,7 @@ class Attempt extends DataClass implements Insertable<Attempt> {
   }) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return Attempt(
+      habitId: serializer.fromJson<int>(json['habitId']),
       number: serializer.fromJson<int>(json['number']),
       startDay: serializer.fromJson<String>(json['startDay']),
       quitTarget: serializer.fromJson<int>(json['quitTarget']),
@@ -882,12 +1162,14 @@ class Attempt extends DataClass implements Insertable<Attempt> {
       resumedDay: serializer.fromJson<String?>(json['resumedDay']),
       finalDay: serializer.fromJson<int?>(json['finalDay']),
       endedDay: serializer.fromJson<String?>(json['endedDay']),
+      wallCelebrated: serializer.fromJson<bool>(json['wallCelebrated']),
     );
   }
   @override
   Map<String, dynamic> toJson({ValueSerializer? serializer}) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
+      'habitId': serializer.toJson<int>(habitId),
       'number': serializer.toJson<int>(number),
       'startDay': serializer.toJson<String>(startDay),
       'quitTarget': serializer.toJson<int>(quitTarget),
@@ -895,10 +1177,12 @@ class Attempt extends DataClass implements Insertable<Attempt> {
       'resumedDay': serializer.toJson<String?>(resumedDay),
       'finalDay': serializer.toJson<int?>(finalDay),
       'endedDay': serializer.toJson<String?>(endedDay),
+      'wallCelebrated': serializer.toJson<bool>(wallCelebrated),
     };
   }
 
   Attempt copyWith({
+    int? habitId,
     int? number,
     String? startDay,
     int? quitTarget,
@@ -906,7 +1190,9 @@ class Attempt extends DataClass implements Insertable<Attempt> {
     Value<String?> resumedDay = const Value.absent(),
     Value<int?> finalDay = const Value.absent(),
     Value<String?> endedDay = const Value.absent(),
+    bool? wallCelebrated,
   }) => Attempt(
+    habitId: habitId ?? this.habitId,
     number: number ?? this.number,
     startDay: startDay ?? this.startDay,
     quitTarget: quitTarget ?? this.quitTarget,
@@ -914,9 +1200,11 @@ class Attempt extends DataClass implements Insertable<Attempt> {
     resumedDay: resumedDay.present ? resumedDay.value : this.resumedDay,
     finalDay: finalDay.present ? finalDay.value : this.finalDay,
     endedDay: endedDay.present ? endedDay.value : this.endedDay,
+    wallCelebrated: wallCelebrated ?? this.wallCelebrated,
   );
   Attempt copyWithCompanion(AttemptsCompanion data) {
     return Attempt(
+      habitId: data.habitId.present ? data.habitId.value : this.habitId,
       number: data.number.present ? data.number.value : this.number,
       startDay: data.startDay.present ? data.startDay.value : this.startDay,
       quitTarget: data.quitTarget.present
@@ -930,25 +1218,31 @@ class Attempt extends DataClass implements Insertable<Attempt> {
           : this.resumedDay,
       finalDay: data.finalDay.present ? data.finalDay.value : this.finalDay,
       endedDay: data.endedDay.present ? data.endedDay.value : this.endedDay,
+      wallCelebrated: data.wallCelebrated.present
+          ? data.wallCelebrated.value
+          : this.wallCelebrated,
     );
   }
 
   @override
   String toString() {
     return (StringBuffer('Attempt(')
+          ..write('habitId: $habitId, ')
           ..write('number: $number, ')
           ..write('startDay: $startDay, ')
           ..write('quitTarget: $quitTarget, ')
           ..write('firstMissDay: $firstMissDay, ')
           ..write('resumedDay: $resumedDay, ')
           ..write('finalDay: $finalDay, ')
-          ..write('endedDay: $endedDay')
+          ..write('endedDay: $endedDay, ')
+          ..write('wallCelebrated: $wallCelebrated')
           ..write(')'))
         .toString();
   }
 
   @override
   int get hashCode => Object.hash(
+    habitId,
     number,
     startDay,
     quitTarget,
@@ -956,21 +1250,25 @@ class Attempt extends DataClass implements Insertable<Attempt> {
     resumedDay,
     finalDay,
     endedDay,
+    wallCelebrated,
   );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is Attempt &&
+          other.habitId == this.habitId &&
           other.number == this.number &&
           other.startDay == this.startDay &&
           other.quitTarget == this.quitTarget &&
           other.firstMissDay == this.firstMissDay &&
           other.resumedDay == this.resumedDay &&
           other.finalDay == this.finalDay &&
-          other.endedDay == this.endedDay);
+          other.endedDay == this.endedDay &&
+          other.wallCelebrated == this.wallCelebrated);
 }
 
 class AttemptsCompanion extends UpdateCompanion<Attempt> {
+  final Value<int> habitId;
   final Value<int> number;
   final Value<String> startDay;
   final Value<int> quitTarget;
@@ -978,7 +1276,10 @@ class AttemptsCompanion extends UpdateCompanion<Attempt> {
   final Value<String?> resumedDay;
   final Value<int?> finalDay;
   final Value<String?> endedDay;
+  final Value<bool> wallCelebrated;
+  final Value<int> rowid;
   const AttemptsCompanion({
+    this.habitId = const Value.absent(),
     this.number = const Value.absent(),
     this.startDay = const Value.absent(),
     this.quitTarget = const Value.absent(),
@@ -986,18 +1287,26 @@ class AttemptsCompanion extends UpdateCompanion<Attempt> {
     this.resumedDay = const Value.absent(),
     this.finalDay = const Value.absent(),
     this.endedDay = const Value.absent(),
+    this.wallCelebrated = const Value.absent(),
+    this.rowid = const Value.absent(),
   });
   AttemptsCompanion.insert({
-    this.number = const Value.absent(),
+    required int habitId,
+    required int number,
     required String startDay,
     required int quitTarget,
     this.firstMissDay = const Value.absent(),
     this.resumedDay = const Value.absent(),
     this.finalDay = const Value.absent(),
     this.endedDay = const Value.absent(),
-  }) : startDay = Value(startDay),
+    this.wallCelebrated = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : habitId = Value(habitId),
+       number = Value(number),
+       startDay = Value(startDay),
        quitTarget = Value(quitTarget);
   static Insertable<Attempt> custom({
+    Expression<int>? habitId,
     Expression<int>? number,
     Expression<String>? startDay,
     Expression<int>? quitTarget,
@@ -1005,8 +1314,11 @@ class AttemptsCompanion extends UpdateCompanion<Attempt> {
     Expression<String>? resumedDay,
     Expression<int>? finalDay,
     Expression<String>? endedDay,
+    Expression<bool>? wallCelebrated,
+    Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
+      if (habitId != null) 'habit_id': habitId,
       if (number != null) 'number': number,
       if (startDay != null) 'start_day': startDay,
       if (quitTarget != null) 'quit_target': quitTarget,
@@ -1014,10 +1326,13 @@ class AttemptsCompanion extends UpdateCompanion<Attempt> {
       if (resumedDay != null) 'resumed_day': resumedDay,
       if (finalDay != null) 'final_day': finalDay,
       if (endedDay != null) 'ended_day': endedDay,
+      if (wallCelebrated != null) 'wall_celebrated': wallCelebrated,
+      if (rowid != null) 'rowid': rowid,
     });
   }
 
   AttemptsCompanion copyWith({
+    Value<int>? habitId,
     Value<int>? number,
     Value<String>? startDay,
     Value<int>? quitTarget,
@@ -1025,8 +1340,11 @@ class AttemptsCompanion extends UpdateCompanion<Attempt> {
     Value<String?>? resumedDay,
     Value<int?>? finalDay,
     Value<String?>? endedDay,
+    Value<bool>? wallCelebrated,
+    Value<int>? rowid,
   }) {
     return AttemptsCompanion(
+      habitId: habitId ?? this.habitId,
       number: number ?? this.number,
       startDay: startDay ?? this.startDay,
       quitTarget: quitTarget ?? this.quitTarget,
@@ -1034,12 +1352,17 @@ class AttemptsCompanion extends UpdateCompanion<Attempt> {
       resumedDay: resumedDay ?? this.resumedDay,
       finalDay: finalDay ?? this.finalDay,
       endedDay: endedDay ?? this.endedDay,
+      wallCelebrated: wallCelebrated ?? this.wallCelebrated,
+      rowid: rowid ?? this.rowid,
     );
   }
 
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
+    if (habitId.present) {
+      map['habit_id'] = Variable<int>(habitId.value);
+    }
     if (number.present) {
       map['number'] = Variable<int>(number.value);
     }
@@ -1061,19 +1384,28 @@ class AttemptsCompanion extends UpdateCompanion<Attempt> {
     if (endedDay.present) {
       map['ended_day'] = Variable<String>(endedDay.value);
     }
+    if (wallCelebrated.present) {
+      map['wall_celebrated'] = Variable<bool>(wallCelebrated.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
     return map;
   }
 
   @override
   String toString() {
     return (StringBuffer('AttemptsCompanion(')
+          ..write('habitId: $habitId, ')
           ..write('number: $number, ')
           ..write('startDay: $startDay, ')
           ..write('quitTarget: $quitTarget, ')
           ..write('firstMissDay: $firstMissDay, ')
           ..write('resumedDay: $resumedDay, ')
           ..write('finalDay: $finalDay, ')
-          ..write('endedDay: $endedDay')
+          ..write('endedDay: $endedDay, ')
+          ..write('wallCelebrated: $wallCelebrated, ')
+          ..write('rowid: $rowid')
           ..write(')'))
         .toString();
   }
@@ -1096,6 +1428,17 @@ class $CheckInsTable extends CheckIns with TableInfo<$CheckInsTable, CheckIn> {
     defaultConstraints: GeneratedColumn.constraintIsAlways(
       'PRIMARY KEY AUTOINCREMENT',
     ),
+  );
+  static const VerificationMeta _habitIdMeta = const VerificationMeta(
+    'habitId',
+  );
+  @override
+  late final GeneratedColumn<int> habitId = GeneratedColumn<int>(
+    'habit_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
   );
   static const VerificationMeta _dayMeta = const VerificationMeta('day');
   @override
@@ -1130,7 +1473,7 @@ class $CheckInsTable extends CheckIns with TableInfo<$CheckInsTable, CheckIn> {
     ),
   );
   @override
-  List<GeneratedColumn> get $columns => [id, day, attempt, tiny];
+  List<GeneratedColumn> get $columns => [id, habitId, day, attempt, tiny];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -1145,6 +1488,14 @@ class $CheckInsTable extends CheckIns with TableInfo<$CheckInsTable, CheckIn> {
     final data = instance.toColumns(true);
     if (data.containsKey('id')) {
       context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('habit_id')) {
+      context.handle(
+        _habitIdMeta,
+        habitId.isAcceptableOrUnknown(data['habit_id']!, _habitIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_habitIdMeta);
     }
     if (data.containsKey('day')) {
       context.handle(
@@ -1177,7 +1528,7 @@ class $CheckInsTable extends CheckIns with TableInfo<$CheckInsTable, CheckIn> {
   Set<GeneratedColumn> get $primaryKey => {id};
   @override
   List<Set<GeneratedColumn>> get uniqueKeys => [
-    {day, attempt},
+    {habitId, attempt, day},
   ];
   @override
   CheckIn map(Map<String, dynamic> data, {String? tablePrefix}) {
@@ -1186,6 +1537,10 @@ class $CheckInsTable extends CheckIns with TableInfo<$CheckInsTable, CheckIn> {
       id: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}id'],
+      )!,
+      habitId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}habit_id'],
       )!,
       day: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
@@ -1210,11 +1565,13 @@ class $CheckInsTable extends CheckIns with TableInfo<$CheckInsTable, CheckIn> {
 
 class CheckIn extends DataClass implements Insertable<CheckIn> {
   final int id;
+  final int habitId;
   final String day;
   final int attempt;
   final bool tiny;
   const CheckIn({
     required this.id,
+    required this.habitId,
     required this.day,
     required this.attempt,
     required this.tiny,
@@ -1223,6 +1580,7 @@ class CheckIn extends DataClass implements Insertable<CheckIn> {
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
     map['id'] = Variable<int>(id);
+    map['habit_id'] = Variable<int>(habitId);
     map['day'] = Variable<String>(day);
     map['attempt'] = Variable<int>(attempt);
     map['tiny'] = Variable<bool>(tiny);
@@ -1232,6 +1590,7 @@ class CheckIn extends DataClass implements Insertable<CheckIn> {
   CheckInsCompanion toCompanion(bool nullToAbsent) {
     return CheckInsCompanion(
       id: Value(id),
+      habitId: Value(habitId),
       day: Value(day),
       attempt: Value(attempt),
       tiny: Value(tiny),
@@ -1245,6 +1604,7 @@ class CheckIn extends DataClass implements Insertable<CheckIn> {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return CheckIn(
       id: serializer.fromJson<int>(json['id']),
+      habitId: serializer.fromJson<int>(json['habitId']),
       day: serializer.fromJson<String>(json['day']),
       attempt: serializer.fromJson<int>(json['attempt']),
       tiny: serializer.fromJson<bool>(json['tiny']),
@@ -1255,14 +1615,22 @@ class CheckIn extends DataClass implements Insertable<CheckIn> {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
       'id': serializer.toJson<int>(id),
+      'habitId': serializer.toJson<int>(habitId),
       'day': serializer.toJson<String>(day),
       'attempt': serializer.toJson<int>(attempt),
       'tiny': serializer.toJson<bool>(tiny),
     };
   }
 
-  CheckIn copyWith({int? id, String? day, int? attempt, bool? tiny}) => CheckIn(
+  CheckIn copyWith({
+    int? id,
+    int? habitId,
+    String? day,
+    int? attempt,
+    bool? tiny,
+  }) => CheckIn(
     id: id ?? this.id,
+    habitId: habitId ?? this.habitId,
     day: day ?? this.day,
     attempt: attempt ?? this.attempt,
     tiny: tiny ?? this.tiny,
@@ -1270,6 +1638,7 @@ class CheckIn extends DataClass implements Insertable<CheckIn> {
   CheckIn copyWithCompanion(CheckInsCompanion data) {
     return CheckIn(
       id: data.id.present ? data.id.value : this.id,
+      habitId: data.habitId.present ? data.habitId.value : this.habitId,
       day: data.day.present ? data.day.value : this.day,
       attempt: data.attempt.present ? data.attempt.value : this.attempt,
       tiny: data.tiny.present ? data.tiny.value : this.tiny,
@@ -1280,6 +1649,7 @@ class CheckIn extends DataClass implements Insertable<CheckIn> {
   String toString() {
     return (StringBuffer('CheckIn(')
           ..write('id: $id, ')
+          ..write('habitId: $habitId, ')
           ..write('day: $day, ')
           ..write('attempt: $attempt, ')
           ..write('tiny: $tiny')
@@ -1288,12 +1658,13 @@ class CheckIn extends DataClass implements Insertable<CheckIn> {
   }
 
   @override
-  int get hashCode => Object.hash(id, day, attempt, tiny);
+  int get hashCode => Object.hash(id, habitId, day, attempt, tiny);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is CheckIn &&
           other.id == this.id &&
+          other.habitId == this.habitId &&
           other.day == this.day &&
           other.attempt == this.attempt &&
           other.tiny == this.tiny);
@@ -1301,31 +1672,37 @@ class CheckIn extends DataClass implements Insertable<CheckIn> {
 
 class CheckInsCompanion extends UpdateCompanion<CheckIn> {
   final Value<int> id;
+  final Value<int> habitId;
   final Value<String> day;
   final Value<int> attempt;
   final Value<bool> tiny;
   const CheckInsCompanion({
     this.id = const Value.absent(),
+    this.habitId = const Value.absent(),
     this.day = const Value.absent(),
     this.attempt = const Value.absent(),
     this.tiny = const Value.absent(),
   });
   CheckInsCompanion.insert({
     this.id = const Value.absent(),
+    required int habitId,
     required String day,
     required int attempt,
     required bool tiny,
-  }) : day = Value(day),
+  }) : habitId = Value(habitId),
+       day = Value(day),
        attempt = Value(attempt),
        tiny = Value(tiny);
   static Insertable<CheckIn> custom({
     Expression<int>? id,
+    Expression<int>? habitId,
     Expression<String>? day,
     Expression<int>? attempt,
     Expression<bool>? tiny,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
+      if (habitId != null) 'habit_id': habitId,
       if (day != null) 'day': day,
       if (attempt != null) 'attempt': attempt,
       if (tiny != null) 'tiny': tiny,
@@ -1334,12 +1711,14 @@ class CheckInsCompanion extends UpdateCompanion<CheckIn> {
 
   CheckInsCompanion copyWith({
     Value<int>? id,
+    Value<int>? habitId,
     Value<String>? day,
     Value<int>? attempt,
     Value<bool>? tiny,
   }) {
     return CheckInsCompanion(
       id: id ?? this.id,
+      habitId: habitId ?? this.habitId,
       day: day ?? this.day,
       attempt: attempt ?? this.attempt,
       tiny: tiny ?? this.tiny,
@@ -1351,6 +1730,9 @@ class CheckInsCompanion extends UpdateCompanion<CheckIn> {
     final map = <String, Expression>{};
     if (id.present) {
       map['id'] = Variable<int>(id.value);
+    }
+    if (habitId.present) {
+      map['habit_id'] = Variable<int>(habitId.value);
     }
     if (day.present) {
       map['day'] = Variable<String>(day.value);
@@ -1368,6 +1750,7 @@ class CheckInsCompanion extends UpdateCompanion<CheckIn> {
   String toString() {
     return (StringBuffer('CheckInsCompanion(')
           ..write('id: $id, ')
+          ..write('habitId: $habitId, ')
           ..write('day: $day, ')
           ..write('attempt: $attempt, ')
           ..write('tiny: $tiny')
@@ -1393,6 +1776,17 @@ class $ClipsTable extends Clips with TableInfo<$ClipsTable, Clip> {
     defaultConstraints: GeneratedColumn.constraintIsAlways(
       'PRIMARY KEY AUTOINCREMENT',
     ),
+  );
+  static const VerificationMeta _habitIdMeta = const VerificationMeta(
+    'habitId',
+  );
+  @override
+  late final GeneratedColumn<int> habitId = GeneratedColumn<int>(
+    'habit_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
   );
   @override
   late final GeneratedColumnWithTypeConverter<ClipType, String> type =
@@ -1459,6 +1853,7 @@ class $ClipsTable extends Clips with TableInfo<$ClipsTable, Clip> {
   @override
   List<GeneratedColumn> get $columns => [
     id,
+    habitId,
     type,
     path,
     attempt,
@@ -1480,6 +1875,14 @@ class $ClipsTable extends Clips with TableInfo<$ClipsTable, Clip> {
     final data = instance.toColumns(true);
     if (data.containsKey('id')) {
       context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('habit_id')) {
+      context.handle(
+        _habitIdMeta,
+        habitId.isAcceptableOrUnknown(data['habit_id']!, _habitIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_habitIdMeta);
     }
     if (data.containsKey('path')) {
       context.handle(
@@ -1534,6 +1937,10 @@ class $ClipsTable extends Clips with TableInfo<$ClipsTable, Clip> {
         DriftSqlType.int,
         data['${effectivePrefix}id'],
       )!,
+      habitId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}habit_id'],
+      )!,
       type: $ClipsTable.$convertertype.fromSql(
         attachedDatabase.typeMapping.read(
           DriftSqlType.string,
@@ -1574,6 +1981,9 @@ class $ClipsTable extends Clips with TableInfo<$ClipsTable, Clip> {
 
 class Clip extends DataClass implements Insertable<Clip> {
   final int id;
+
+  /// The habit it belongs to (0 = kept across a fresh start, owned by none).
+  final int habitId;
   final ClipType type;
 
   /// Relative to the clip root (`clips/<millis>.m4a`), so a moved app
@@ -1587,6 +1997,7 @@ class Clip extends DataClass implements Insertable<Clip> {
   final int durationMs;
   const Clip({
     required this.id,
+    required this.habitId,
     required this.type,
     required this.path,
     required this.attempt,
@@ -1598,6 +2009,7 @@ class Clip extends DataClass implements Insertable<Clip> {
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
     map['id'] = Variable<int>(id);
+    map['habit_id'] = Variable<int>(habitId);
     {
       map['type'] = Variable<String>($ClipsTable.$convertertype.toSql(type));
     }
@@ -1612,6 +2024,7 @@ class Clip extends DataClass implements Insertable<Clip> {
   ClipsCompanion toCompanion(bool nullToAbsent) {
     return ClipsCompanion(
       id: Value(id),
+      habitId: Value(habitId),
       type: Value(type),
       path: Value(path),
       attempt: Value(attempt),
@@ -1628,6 +2041,7 @@ class Clip extends DataClass implements Insertable<Clip> {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return Clip(
       id: serializer.fromJson<int>(json['id']),
+      habitId: serializer.fromJson<int>(json['habitId']),
       type: $ClipsTable.$convertertype.fromJson(
         serializer.fromJson<String>(json['type']),
       ),
@@ -1643,6 +2057,7 @@ class Clip extends DataClass implements Insertable<Clip> {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
       'id': serializer.toJson<int>(id),
+      'habitId': serializer.toJson<int>(habitId),
       'type': serializer.toJson<String>(
         $ClipsTable.$convertertype.toJson(type),
       ),
@@ -1656,6 +2071,7 @@ class Clip extends DataClass implements Insertable<Clip> {
 
   Clip copyWith({
     int? id,
+    int? habitId,
     ClipType? type,
     String? path,
     int? attempt,
@@ -1664,6 +2080,7 @@ class Clip extends DataClass implements Insertable<Clip> {
     int? durationMs,
   }) => Clip(
     id: id ?? this.id,
+    habitId: habitId ?? this.habitId,
     type: type ?? this.type,
     path: path ?? this.path,
     attempt: attempt ?? this.attempt,
@@ -1674,6 +2091,7 @@ class Clip extends DataClass implements Insertable<Clip> {
   Clip copyWithCompanion(ClipsCompanion data) {
     return Clip(
       id: data.id.present ? data.id.value : this.id,
+      habitId: data.habitId.present ? data.habitId.value : this.habitId,
       type: data.type.present ? data.type.value : this.type,
       path: data.path.present ? data.path.value : this.path,
       attempt: data.attempt.present ? data.attempt.value : this.attempt,
@@ -1691,6 +2109,7 @@ class Clip extends DataClass implements Insertable<Clip> {
   String toString() {
     return (StringBuffer('Clip(')
           ..write('id: $id, ')
+          ..write('habitId: $habitId, ')
           ..write('type: $type, ')
           ..write('path: $path, ')
           ..write('attempt: $attempt, ')
@@ -1702,13 +2121,22 @@ class Clip extends DataClass implements Insertable<Clip> {
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, type, path, attempt, recordedAt, dayNumber, durationMs);
+  int get hashCode => Object.hash(
+    id,
+    habitId,
+    type,
+    path,
+    attempt,
+    recordedAt,
+    dayNumber,
+    durationMs,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is Clip &&
           other.id == this.id &&
+          other.habitId == this.habitId &&
           other.type == this.type &&
           other.path == this.path &&
           other.attempt == this.attempt &&
@@ -1719,6 +2147,7 @@ class Clip extends DataClass implements Insertable<Clip> {
 
 class ClipsCompanion extends UpdateCompanion<Clip> {
   final Value<int> id;
+  final Value<int> habitId;
   final Value<ClipType> type;
   final Value<String> path;
   final Value<int> attempt;
@@ -1727,6 +2156,7 @@ class ClipsCompanion extends UpdateCompanion<Clip> {
   final Value<int> durationMs;
   const ClipsCompanion({
     this.id = const Value.absent(),
+    this.habitId = const Value.absent(),
     this.type = const Value.absent(),
     this.path = const Value.absent(),
     this.attempt = const Value.absent(),
@@ -1736,13 +2166,15 @@ class ClipsCompanion extends UpdateCompanion<Clip> {
   });
   ClipsCompanion.insert({
     this.id = const Value.absent(),
+    required int habitId,
     required ClipType type,
     required String path,
     required int attempt,
     required DateTime recordedAt,
     required int dayNumber,
     required int durationMs,
-  }) : type = Value(type),
+  }) : habitId = Value(habitId),
+       type = Value(type),
        path = Value(path),
        attempt = Value(attempt),
        recordedAt = Value(recordedAt),
@@ -1750,6 +2182,7 @@ class ClipsCompanion extends UpdateCompanion<Clip> {
        durationMs = Value(durationMs);
   static Insertable<Clip> custom({
     Expression<int>? id,
+    Expression<int>? habitId,
     Expression<String>? type,
     Expression<String>? path,
     Expression<int>? attempt,
@@ -1759,6 +2192,7 @@ class ClipsCompanion extends UpdateCompanion<Clip> {
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
+      if (habitId != null) 'habit_id': habitId,
       if (type != null) 'type': type,
       if (path != null) 'path': path,
       if (attempt != null) 'attempt': attempt,
@@ -1770,6 +2204,7 @@ class ClipsCompanion extends UpdateCompanion<Clip> {
 
   ClipsCompanion copyWith({
     Value<int>? id,
+    Value<int>? habitId,
     Value<ClipType>? type,
     Value<String>? path,
     Value<int>? attempt,
@@ -1779,6 +2214,7 @@ class ClipsCompanion extends UpdateCompanion<Clip> {
   }) {
     return ClipsCompanion(
       id: id ?? this.id,
+      habitId: habitId ?? this.habitId,
       type: type ?? this.type,
       path: path ?? this.path,
       attempt: attempt ?? this.attempt,
@@ -1793,6 +2229,9 @@ class ClipsCompanion extends UpdateCompanion<Clip> {
     final map = <String, Expression>{};
     if (id.present) {
       map['id'] = Variable<int>(id.value);
+    }
+    if (habitId.present) {
+      map['habit_id'] = Variable<int>(habitId.value);
     }
     if (type.present) {
       map['type'] = Variable<String>(
@@ -1821,6 +2260,7 @@ class ClipsCompanion extends UpdateCompanion<Clip> {
   String toString() {
     return (StringBuffer('ClipsCompanion(')
           ..write('id: $id, ')
+          ..write('habitId: $habitId, ')
           ..write('type: $type, ')
           ..write('path: $path, ')
           ..write('attempt: $attempt, ')
@@ -1846,32 +2286,6 @@ class $FlagsTable extends Flags with TableInfo<$FlagsTable, Flag> {
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
-  static const VerificationMeta _day4CelebratedMeta = const VerificationMeta(
-    'day4Celebrated',
-  );
-  @override
-  late final GeneratedColumn<bool> day4Celebrated = GeneratedColumn<bool>(
-    'day4_celebrated',
-    aliasedName,
-    false,
-    type: DriftSqlType.bool,
-    requiredDuringInsert: false,
-    defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'CHECK ("day4_celebrated" IN (0, 1))',
-    ),
-    defaultValue: const Constant(false),
-  );
-  static const VerificationMeta _lastWeeklyReplayDayNumberMeta =
-      const VerificationMeta('lastWeeklyReplayDayNumber');
-  @override
-  late final GeneratedColumn<int> lastWeeklyReplayDayNumber =
-      GeneratedColumn<int>(
-        'last_weekly_replay_day_number',
-        aliasedName,
-        true,
-        type: DriftSqlType.int,
-        requiredDuringInsert: false,
-      );
   @override
   late final GeneratedColumnWithTypeConverter<HomeStyle, String> homeStyle =
       GeneratedColumn<String>(
@@ -1907,14 +2321,74 @@ class $FlagsTable extends Flags with TableInfo<$FlagsTable, Flag> {
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _selectedHabitIdMeta = const VerificationMeta(
+    'selectedHabitId',
+  );
+  @override
+  late final GeneratedColumn<int> selectedHabitId = GeneratedColumn<int>(
+    'selected_habit_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _freeHabitIdMeta = const VerificationMeta(
+    'freeHabitId',
+  );
+  @override
+  late final GeneratedColumn<int> freeHabitId = GeneratedColumn<int>(
+    'free_habit_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _freeSwitchUsedMeta = const VerificationMeta(
+    'freeSwitchUsed',
+  );
+  @override
+  late final GeneratedColumn<bool> freeSwitchUsed = GeneratedColumn<bool>(
+    'free_switch_used',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("free_switch_used" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<ProSource?, String> proSource =
+      GeneratedColumn<String>(
+        'pro_source',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      ).withConverter<ProSource?>($FlagsTable.$converterproSourcen);
+  static const VerificationMeta _proCheckedAtMeta = const VerificationMeta(
+    'proCheckedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> proCheckedAt = GeneratedColumn<DateTime>(
+    'pro_checked_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
-    day4Celebrated,
-    lastWeeklyReplayDayNumber,
     homeStyle,
     checkInMode,
     tipsSeen,
+    selectedHabitId,
+    freeHabitId,
+    freeSwitchUsed,
+    proSource,
+    proCheckedAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1931,28 +2405,46 @@ class $FlagsTable extends Flags with TableInfo<$FlagsTable, Flag> {
     if (data.containsKey('id')) {
       context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
     }
-    if (data.containsKey('day4_celebrated')) {
-      context.handle(
-        _day4CelebratedMeta,
-        day4Celebrated.isAcceptableOrUnknown(
-          data['day4_celebrated']!,
-          _day4CelebratedMeta,
-        ),
-      );
-    }
-    if (data.containsKey('last_weekly_replay_day_number')) {
-      context.handle(
-        _lastWeeklyReplayDayNumberMeta,
-        lastWeeklyReplayDayNumber.isAcceptableOrUnknown(
-          data['last_weekly_replay_day_number']!,
-          _lastWeeklyReplayDayNumberMeta,
-        ),
-      );
-    }
     if (data.containsKey('tips_seen')) {
       context.handle(
         _tipsSeenMeta,
         tipsSeen.isAcceptableOrUnknown(data['tips_seen']!, _tipsSeenMeta),
+      );
+    }
+    if (data.containsKey('selected_habit_id')) {
+      context.handle(
+        _selectedHabitIdMeta,
+        selectedHabitId.isAcceptableOrUnknown(
+          data['selected_habit_id']!,
+          _selectedHabitIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('free_habit_id')) {
+      context.handle(
+        _freeHabitIdMeta,
+        freeHabitId.isAcceptableOrUnknown(
+          data['free_habit_id']!,
+          _freeHabitIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('free_switch_used')) {
+      context.handle(
+        _freeSwitchUsedMeta,
+        freeSwitchUsed.isAcceptableOrUnknown(
+          data['free_switch_used']!,
+          _freeSwitchUsedMeta,
+        ),
+      );
+    }
+    if (data.containsKey('pro_checked_at')) {
+      context.handle(
+        _proCheckedAtMeta,
+        proCheckedAt.isAcceptableOrUnknown(
+          data['pro_checked_at']!,
+          _proCheckedAtMeta,
+        ),
       );
     }
     return context;
@@ -1968,14 +2460,6 @@ class $FlagsTable extends Flags with TableInfo<$FlagsTable, Flag> {
         DriftSqlType.int,
         data['${effectivePrefix}id'],
       )!,
-      day4Celebrated: attachedDatabase.typeMapping.read(
-        DriftSqlType.bool,
-        data['${effectivePrefix}day4_celebrated'],
-      )!,
-      lastWeeklyReplayDayNumber: attachedDatabase.typeMapping.read(
-        DriftSqlType.int,
-        data['${effectivePrefix}last_weekly_replay_day_number'],
-      ),
       homeStyle: $FlagsTable.$converterhomeStyle.fromSql(
         attachedDatabase.typeMapping.read(
           DriftSqlType.string,
@@ -1992,6 +2476,28 @@ class $FlagsTable extends Flags with TableInfo<$FlagsTable, Flag> {
         DriftSqlType.bool,
         data['${effectivePrefix}tips_seen'],
       )!,
+      selectedHabitId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}selected_habit_id'],
+      ),
+      freeHabitId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}free_habit_id'],
+      ),
+      freeSwitchUsed: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}free_switch_used'],
+      )!,
+      proSource: $FlagsTable.$converterproSourcen.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}pro_source'],
+        ),
+      ),
+      proCheckedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}pro_checked_at'],
+      ),
     );
   }
 
@@ -2004,33 +2510,37 @@ class $FlagsTable extends Flags with TableInfo<$FlagsTable, Flag> {
       const EnumNameConverter<HomeStyle>(HomeStyle.values);
   static JsonTypeConverter2<CheckInMode, String, String> $convertercheckInMode =
       const EnumNameConverter<CheckInMode>(CheckInMode.values);
+  static JsonTypeConverter2<ProSource, String, String> $converterproSource =
+      const EnumNameConverter<ProSource>(ProSource.values);
+  static JsonTypeConverter2<ProSource?, String?, String?> $converterproSourcen =
+      JsonTypeConverter2.asNullable($converterproSource);
 }
 
 class Flag extends DataClass implements Insertable<Flag> {
   final int id;
-  final bool day4Celebrated;
-  final int? lastWeeklyReplayDayNumber;
   final HomeStyle homeStyle;
   final CheckInMode checkInMode;
   final bool tipsSeen;
+  final int? selectedHabitId;
+  final int? freeHabitId;
+  final bool freeSwitchUsed;
+  final ProSource? proSource;
+  final DateTime? proCheckedAt;
   const Flag({
     required this.id,
-    required this.day4Celebrated,
-    this.lastWeeklyReplayDayNumber,
     required this.homeStyle,
     required this.checkInMode,
     required this.tipsSeen,
+    this.selectedHabitId,
+    this.freeHabitId,
+    required this.freeSwitchUsed,
+    this.proSource,
+    this.proCheckedAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
     map['id'] = Variable<int>(id);
-    map['day4_celebrated'] = Variable<bool>(day4Celebrated);
-    if (!nullToAbsent || lastWeeklyReplayDayNumber != null) {
-      map['last_weekly_replay_day_number'] = Variable<int>(
-        lastWeeklyReplayDayNumber,
-      );
-    }
     {
       map['home_style'] = Variable<String>(
         $FlagsTable.$converterhomeStyle.toSql(homeStyle),
@@ -2042,20 +2552,43 @@ class Flag extends DataClass implements Insertable<Flag> {
       );
     }
     map['tips_seen'] = Variable<bool>(tipsSeen);
+    if (!nullToAbsent || selectedHabitId != null) {
+      map['selected_habit_id'] = Variable<int>(selectedHabitId);
+    }
+    if (!nullToAbsent || freeHabitId != null) {
+      map['free_habit_id'] = Variable<int>(freeHabitId);
+    }
+    map['free_switch_used'] = Variable<bool>(freeSwitchUsed);
+    if (!nullToAbsent || proSource != null) {
+      map['pro_source'] = Variable<String>(
+        $FlagsTable.$converterproSourcen.toSql(proSource),
+      );
+    }
+    if (!nullToAbsent || proCheckedAt != null) {
+      map['pro_checked_at'] = Variable<DateTime>(proCheckedAt);
+    }
     return map;
   }
 
   FlagsCompanion toCompanion(bool nullToAbsent) {
     return FlagsCompanion(
       id: Value(id),
-      day4Celebrated: Value(day4Celebrated),
-      lastWeeklyReplayDayNumber:
-          lastWeeklyReplayDayNumber == null && nullToAbsent
-          ? const Value.absent()
-          : Value(lastWeeklyReplayDayNumber),
       homeStyle: Value(homeStyle),
       checkInMode: Value(checkInMode),
       tipsSeen: Value(tipsSeen),
+      selectedHabitId: selectedHabitId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(selectedHabitId),
+      freeHabitId: freeHabitId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(freeHabitId),
+      freeSwitchUsed: Value(freeSwitchUsed),
+      proSource: proSource == null && nullToAbsent
+          ? const Value.absent()
+          : Value(proSource),
+      proCheckedAt: proCheckedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(proCheckedAt),
     );
   }
 
@@ -2066,10 +2599,6 @@ class Flag extends DataClass implements Insertable<Flag> {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return Flag(
       id: serializer.fromJson<int>(json['id']),
-      day4Celebrated: serializer.fromJson<bool>(json['day4Celebrated']),
-      lastWeeklyReplayDayNumber: serializer.fromJson<int?>(
-        json['lastWeeklyReplayDayNumber'],
-      ),
       homeStyle: $FlagsTable.$converterhomeStyle.fromJson(
         serializer.fromJson<String>(json['homeStyle']),
       ),
@@ -2077,6 +2606,13 @@ class Flag extends DataClass implements Insertable<Flag> {
         serializer.fromJson<String>(json['checkInMode']),
       ),
       tipsSeen: serializer.fromJson<bool>(json['tipsSeen']),
+      selectedHabitId: serializer.fromJson<int?>(json['selectedHabitId']),
+      freeHabitId: serializer.fromJson<int?>(json['freeHabitId']),
+      freeSwitchUsed: serializer.fromJson<bool>(json['freeSwitchUsed']),
+      proSource: $FlagsTable.$converterproSourcen.fromJson(
+        serializer.fromJson<String?>(json['proSource']),
+      ),
+      proCheckedAt: serializer.fromJson<DateTime?>(json['proCheckedAt']),
     );
   }
   @override
@@ -2084,10 +2620,6 @@ class Flag extends DataClass implements Insertable<Flag> {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
       'id': serializer.toJson<int>(id),
-      'day4Celebrated': serializer.toJson<bool>(day4Celebrated),
-      'lastWeeklyReplayDayNumber': serializer.toJson<int?>(
-        lastWeeklyReplayDayNumber,
-      ),
       'homeStyle': serializer.toJson<String>(
         $FlagsTable.$converterhomeStyle.toJson(homeStyle),
       ),
@@ -2095,40 +2627,60 @@ class Flag extends DataClass implements Insertable<Flag> {
         $FlagsTable.$convertercheckInMode.toJson(checkInMode),
       ),
       'tipsSeen': serializer.toJson<bool>(tipsSeen),
+      'selectedHabitId': serializer.toJson<int?>(selectedHabitId),
+      'freeHabitId': serializer.toJson<int?>(freeHabitId),
+      'freeSwitchUsed': serializer.toJson<bool>(freeSwitchUsed),
+      'proSource': serializer.toJson<String?>(
+        $FlagsTable.$converterproSourcen.toJson(proSource),
+      ),
+      'proCheckedAt': serializer.toJson<DateTime?>(proCheckedAt),
     };
   }
 
   Flag copyWith({
     int? id,
-    bool? day4Celebrated,
-    Value<int?> lastWeeklyReplayDayNumber = const Value.absent(),
     HomeStyle? homeStyle,
     CheckInMode? checkInMode,
     bool? tipsSeen,
+    Value<int?> selectedHabitId = const Value.absent(),
+    Value<int?> freeHabitId = const Value.absent(),
+    bool? freeSwitchUsed,
+    Value<ProSource?> proSource = const Value.absent(),
+    Value<DateTime?> proCheckedAt = const Value.absent(),
   }) => Flag(
     id: id ?? this.id,
-    day4Celebrated: day4Celebrated ?? this.day4Celebrated,
-    lastWeeklyReplayDayNumber: lastWeeklyReplayDayNumber.present
-        ? lastWeeklyReplayDayNumber.value
-        : this.lastWeeklyReplayDayNumber,
     homeStyle: homeStyle ?? this.homeStyle,
     checkInMode: checkInMode ?? this.checkInMode,
     tipsSeen: tipsSeen ?? this.tipsSeen,
+    selectedHabitId: selectedHabitId.present
+        ? selectedHabitId.value
+        : this.selectedHabitId,
+    freeHabitId: freeHabitId.present ? freeHabitId.value : this.freeHabitId,
+    freeSwitchUsed: freeSwitchUsed ?? this.freeSwitchUsed,
+    proSource: proSource.present ? proSource.value : this.proSource,
+    proCheckedAt: proCheckedAt.present ? proCheckedAt.value : this.proCheckedAt,
   );
   Flag copyWithCompanion(FlagsCompanion data) {
     return Flag(
       id: data.id.present ? data.id.value : this.id,
-      day4Celebrated: data.day4Celebrated.present
-          ? data.day4Celebrated.value
-          : this.day4Celebrated,
-      lastWeeklyReplayDayNumber: data.lastWeeklyReplayDayNumber.present
-          ? data.lastWeeklyReplayDayNumber.value
-          : this.lastWeeklyReplayDayNumber,
       homeStyle: data.homeStyle.present ? data.homeStyle.value : this.homeStyle,
       checkInMode: data.checkInMode.present
           ? data.checkInMode.value
           : this.checkInMode,
       tipsSeen: data.tipsSeen.present ? data.tipsSeen.value : this.tipsSeen,
+      selectedHabitId: data.selectedHabitId.present
+          ? data.selectedHabitId.value
+          : this.selectedHabitId,
+      freeHabitId: data.freeHabitId.present
+          ? data.freeHabitId.value
+          : this.freeHabitId,
+      freeSwitchUsed: data.freeSwitchUsed.present
+          ? data.freeSwitchUsed.value
+          : this.freeSwitchUsed,
+      proSource: data.proSource.present ? data.proSource.value : this.proSource,
+      proCheckedAt: data.proCheckedAt.present
+          ? data.proCheckedAt.value
+          : this.proCheckedAt,
     );
   }
 
@@ -2136,11 +2688,14 @@ class Flag extends DataClass implements Insertable<Flag> {
   String toString() {
     return (StringBuffer('Flag(')
           ..write('id: $id, ')
-          ..write('day4Celebrated: $day4Celebrated, ')
-          ..write('lastWeeklyReplayDayNumber: $lastWeeklyReplayDayNumber, ')
           ..write('homeStyle: $homeStyle, ')
           ..write('checkInMode: $checkInMode, ')
-          ..write('tipsSeen: $tipsSeen')
+          ..write('tipsSeen: $tipsSeen, ')
+          ..write('selectedHabitId: $selectedHabitId, ')
+          ..write('freeHabitId: $freeHabitId, ')
+          ..write('freeSwitchUsed: $freeSwitchUsed, ')
+          ..write('proSource: $proSource, ')
+          ..write('proCheckedAt: $proCheckedAt')
           ..write(')'))
         .toString();
   }
@@ -2148,82 +2703,107 @@ class Flag extends DataClass implements Insertable<Flag> {
   @override
   int get hashCode => Object.hash(
     id,
-    day4Celebrated,
-    lastWeeklyReplayDayNumber,
     homeStyle,
     checkInMode,
     tipsSeen,
+    selectedHabitId,
+    freeHabitId,
+    freeSwitchUsed,
+    proSource,
+    proCheckedAt,
   );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is Flag &&
           other.id == this.id &&
-          other.day4Celebrated == this.day4Celebrated &&
-          other.lastWeeklyReplayDayNumber == this.lastWeeklyReplayDayNumber &&
           other.homeStyle == this.homeStyle &&
           other.checkInMode == this.checkInMode &&
-          other.tipsSeen == this.tipsSeen);
+          other.tipsSeen == this.tipsSeen &&
+          other.selectedHabitId == this.selectedHabitId &&
+          other.freeHabitId == this.freeHabitId &&
+          other.freeSwitchUsed == this.freeSwitchUsed &&
+          other.proSource == this.proSource &&
+          other.proCheckedAt == this.proCheckedAt);
 }
 
 class FlagsCompanion extends UpdateCompanion<Flag> {
   final Value<int> id;
-  final Value<bool> day4Celebrated;
-  final Value<int?> lastWeeklyReplayDayNumber;
   final Value<HomeStyle> homeStyle;
   final Value<CheckInMode> checkInMode;
   final Value<bool> tipsSeen;
+  final Value<int?> selectedHabitId;
+  final Value<int?> freeHabitId;
+  final Value<bool> freeSwitchUsed;
+  final Value<ProSource?> proSource;
+  final Value<DateTime?> proCheckedAt;
   const FlagsCompanion({
     this.id = const Value.absent(),
-    this.day4Celebrated = const Value.absent(),
-    this.lastWeeklyReplayDayNumber = const Value.absent(),
     this.homeStyle = const Value.absent(),
     this.checkInMode = const Value.absent(),
     this.tipsSeen = const Value.absent(),
+    this.selectedHabitId = const Value.absent(),
+    this.freeHabitId = const Value.absent(),
+    this.freeSwitchUsed = const Value.absent(),
+    this.proSource = const Value.absent(),
+    this.proCheckedAt = const Value.absent(),
   });
   FlagsCompanion.insert({
     this.id = const Value.absent(),
-    this.day4Celebrated = const Value.absent(),
-    this.lastWeeklyReplayDayNumber = const Value.absent(),
     this.homeStyle = const Value.absent(),
     this.checkInMode = const Value.absent(),
     this.tipsSeen = const Value.absent(),
+    this.selectedHabitId = const Value.absent(),
+    this.freeHabitId = const Value.absent(),
+    this.freeSwitchUsed = const Value.absent(),
+    this.proSource = const Value.absent(),
+    this.proCheckedAt = const Value.absent(),
   });
   static Insertable<Flag> custom({
     Expression<int>? id,
-    Expression<bool>? day4Celebrated,
-    Expression<int>? lastWeeklyReplayDayNumber,
     Expression<String>? homeStyle,
     Expression<String>? checkInMode,
     Expression<bool>? tipsSeen,
+    Expression<int>? selectedHabitId,
+    Expression<int>? freeHabitId,
+    Expression<bool>? freeSwitchUsed,
+    Expression<String>? proSource,
+    Expression<DateTime>? proCheckedAt,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
-      if (day4Celebrated != null) 'day4_celebrated': day4Celebrated,
-      if (lastWeeklyReplayDayNumber != null)
-        'last_weekly_replay_day_number': lastWeeklyReplayDayNumber,
       if (homeStyle != null) 'home_style': homeStyle,
       if (checkInMode != null) 'check_in_mode': checkInMode,
       if (tipsSeen != null) 'tips_seen': tipsSeen,
+      if (selectedHabitId != null) 'selected_habit_id': selectedHabitId,
+      if (freeHabitId != null) 'free_habit_id': freeHabitId,
+      if (freeSwitchUsed != null) 'free_switch_used': freeSwitchUsed,
+      if (proSource != null) 'pro_source': proSource,
+      if (proCheckedAt != null) 'pro_checked_at': proCheckedAt,
     });
   }
 
   FlagsCompanion copyWith({
     Value<int>? id,
-    Value<bool>? day4Celebrated,
-    Value<int?>? lastWeeklyReplayDayNumber,
     Value<HomeStyle>? homeStyle,
     Value<CheckInMode>? checkInMode,
     Value<bool>? tipsSeen,
+    Value<int?>? selectedHabitId,
+    Value<int?>? freeHabitId,
+    Value<bool>? freeSwitchUsed,
+    Value<ProSource?>? proSource,
+    Value<DateTime?>? proCheckedAt,
   }) {
     return FlagsCompanion(
       id: id ?? this.id,
-      day4Celebrated: day4Celebrated ?? this.day4Celebrated,
-      lastWeeklyReplayDayNumber:
-          lastWeeklyReplayDayNumber ?? this.lastWeeklyReplayDayNumber,
       homeStyle: homeStyle ?? this.homeStyle,
       checkInMode: checkInMode ?? this.checkInMode,
       tipsSeen: tipsSeen ?? this.tipsSeen,
+      selectedHabitId: selectedHabitId ?? this.selectedHabitId,
+      freeHabitId: freeHabitId ?? this.freeHabitId,
+      freeSwitchUsed: freeSwitchUsed ?? this.freeSwitchUsed,
+      proSource: proSource ?? this.proSource,
+      proCheckedAt: proCheckedAt ?? this.proCheckedAt,
     );
   }
 
@@ -2232,14 +2812,6 @@ class FlagsCompanion extends UpdateCompanion<Flag> {
     final map = <String, Expression>{};
     if (id.present) {
       map['id'] = Variable<int>(id.value);
-    }
-    if (day4Celebrated.present) {
-      map['day4_celebrated'] = Variable<bool>(day4Celebrated.value);
-    }
-    if (lastWeeklyReplayDayNumber.present) {
-      map['last_weekly_replay_day_number'] = Variable<int>(
-        lastWeeklyReplayDayNumber.value,
-      );
     }
     if (homeStyle.present) {
       map['home_style'] = Variable<String>(
@@ -2254,6 +2826,23 @@ class FlagsCompanion extends UpdateCompanion<Flag> {
     if (tipsSeen.present) {
       map['tips_seen'] = Variable<bool>(tipsSeen.value);
     }
+    if (selectedHabitId.present) {
+      map['selected_habit_id'] = Variable<int>(selectedHabitId.value);
+    }
+    if (freeHabitId.present) {
+      map['free_habit_id'] = Variable<int>(freeHabitId.value);
+    }
+    if (freeSwitchUsed.present) {
+      map['free_switch_used'] = Variable<bool>(freeSwitchUsed.value);
+    }
+    if (proSource.present) {
+      map['pro_source'] = Variable<String>(
+        $FlagsTable.$converterproSourcen.toSql(proSource.value),
+      );
+    }
+    if (proCheckedAt.present) {
+      map['pro_checked_at'] = Variable<DateTime>(proCheckedAt.value);
+    }
     return map;
   }
 
@@ -2261,11 +2850,14 @@ class FlagsCompanion extends UpdateCompanion<Flag> {
   String toString() {
     return (StringBuffer('FlagsCompanion(')
           ..write('id: $id, ')
-          ..write('day4Celebrated: $day4Celebrated, ')
-          ..write('lastWeeklyReplayDayNumber: $lastWeeklyReplayDayNumber, ')
           ..write('homeStyle: $homeStyle, ')
           ..write('checkInMode: $checkInMode, ')
-          ..write('tipsSeen: $tipsSeen')
+          ..write('tipsSeen: $tipsSeen, ')
+          ..write('selectedHabitId: $selectedHabitId, ')
+          ..write('freeHabitId: $freeHabitId, ')
+          ..write('freeSwitchUsed: $freeSwitchUsed, ')
+          ..write('proSource: $proSource, ')
+          ..write('proCheckedAt: $proCheckedAt')
           ..write(')'))
         .toString();
   }
@@ -2303,6 +2895,10 @@ typedef $$HabitsTableCreateCompanionBuilder = HabitsCompanion Function({
   Value<String?> templateId,
   Value<QuitDayAnswer?> quizQuitDay,
   Value<QuitReason?> quizReason,
+  Value<bool> archived,
+  Value<int> position,
+  Value<int?> lastWeeklyReplayDayNumber,
+  Value<bool> dayFourteenShown,
 });
 typedef $$HabitsTableUpdateCompanionBuilder = HabitsCompanion Function({
   Value<int> id,
@@ -2315,6 +2911,10 @@ typedef $$HabitsTableUpdateCompanionBuilder = HabitsCompanion Function({
   Value<String?> templateId,
   Value<QuitDayAnswer?> quizQuitDay,
   Value<QuitReason?> quizReason,
+  Value<bool> archived,
+  Value<int> position,
+  Value<int?> lastWeeklyReplayDayNumber,
+  Value<bool> dayFourteenShown,
 });
 
 class $$HabitsTableFilterComposer
@@ -2377,6 +2977,26 @@ class $$HabitsTableFilterComposer
     column: $table.quizReason,
     builder: (column) => ColumnWithTypeConverterFilters(column),
   );
+
+  ColumnFilters<bool> get archived => $composableBuilder(
+    column: $table.archived,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get lastWeeklyReplayDayNumber => $composableBuilder(
+    column: $table.lastWeeklyReplayDayNumber,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get dayFourteenShown => $composableBuilder(
+    column: $table.dayFourteenShown,
+    builder: (column) => ColumnFilters(column),
+  );
 }
 
 class $$HabitsTableOrderingComposer
@@ -2437,6 +3057,26 @@ class $$HabitsTableOrderingComposer
     column: $table.quizReason,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get archived => $composableBuilder(
+    column: $table.archived,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get lastWeeklyReplayDayNumber => $composableBuilder(
+    column: $table.lastWeeklyReplayDayNumber,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get dayFourteenShown => $composableBuilder(
+    column: $table.dayFourteenShown,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$HabitsTableAnnotationComposer
@@ -2487,6 +3127,22 @@ class $$HabitsTableAnnotationComposer
         column: $table.quizReason,
         builder: (column) => column,
       );
+
+  GeneratedColumn<bool> get archived =>
+      $composableBuilder(column: $table.archived, builder: (column) => column);
+
+  GeneratedColumn<int> get position =>
+      $composableBuilder(column: $table.position, builder: (column) => column);
+
+  GeneratedColumn<int> get lastWeeklyReplayDayNumber => $composableBuilder(
+    column: $table.lastWeeklyReplayDayNumber,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get dayFourteenShown => $composableBuilder(
+    column: $table.dayFourteenShown,
+    builder: (column) => column,
+  );
 }
 
 class $$HabitsTableTableManager
@@ -2527,6 +3183,10 @@ class $$HabitsTableTableManager
                 Value<String?> templateId = const Value.absent(),
                 Value<QuitDayAnswer?> quizQuitDay = const Value.absent(),
                 Value<QuitReason?> quizReason = const Value.absent(),
+                Value<bool> archived = const Value.absent(),
+                Value<int> position = const Value.absent(),
+                Value<int?> lastWeeklyReplayDayNumber = const Value.absent(),
+                Value<bool> dayFourteenShown = const Value.absent(),
               }) => HabitsCompanion(
                 id: id,
                 name: name,
@@ -2538,6 +3198,10 @@ class $$HabitsTableTableManager
                 templateId: templateId,
                 quizQuitDay: quizQuitDay,
                 quizReason: quizReason,
+                archived: archived,
+                position: position,
+                lastWeeklyReplayDayNumber: lastWeeklyReplayDayNumber,
+                dayFourteenShown: dayFourteenShown,
               ),
           createCompanionCallback:
               ({
@@ -2551,6 +3215,10 @@ class $$HabitsTableTableManager
                 Value<String?> templateId = const Value.absent(),
                 Value<QuitDayAnswer?> quizQuitDay = const Value.absent(),
                 Value<QuitReason?> quizReason = const Value.absent(),
+                Value<bool> archived = const Value.absent(),
+                Value<int> position = const Value.absent(),
+                Value<int?> lastWeeklyReplayDayNumber = const Value.absent(),
+                Value<bool> dayFourteenShown = const Value.absent(),
               }) => HabitsCompanion.insert(
                 id: id,
                 name: name,
@@ -2562,6 +3230,10 @@ class $$HabitsTableTableManager
                 templateId: templateId,
                 quizQuitDay: quizQuitDay,
                 quizReason: quizReason,
+                archived: archived,
+                position: position,
+                lastWeeklyReplayDayNumber: lastWeeklyReplayDayNumber,
+                dayFourteenShown: dayFourteenShown,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -2595,15 +3267,19 @@ typedef $$HabitsTableProcessedTableManager =
       PrefetchHooks Function()
     >;
 typedef $$AttemptsTableCreateCompanionBuilder = AttemptsCompanion Function({
-  Value<int> number,
+  required int habitId,
+  required int number,
   required String startDay,
   required int quitTarget,
   Value<int?> firstMissDay,
   Value<String?> resumedDay,
   Value<int?> finalDay,
   Value<String?> endedDay,
+  Value<bool> wallCelebrated,
+  Value<int> rowid,
 });
 typedef $$AttemptsTableUpdateCompanionBuilder = AttemptsCompanion Function({
+  Value<int> habitId,
   Value<int> number,
   Value<String> startDay,
   Value<int> quitTarget,
@@ -2611,6 +3287,8 @@ typedef $$AttemptsTableUpdateCompanionBuilder = AttemptsCompanion Function({
   Value<String?> resumedDay,
   Value<int?> finalDay,
   Value<String?> endedDay,
+  Value<bool> wallCelebrated,
+  Value<int> rowid,
 });
 
 class $$AttemptsTableFilterComposer
@@ -2622,6 +3300,11 @@ class $$AttemptsTableFilterComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  ColumnFilters<int> get habitId => $composableBuilder(
+    column: $table.habitId,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<int> get number => $composableBuilder(
     column: $table.number,
     builder: (column) => ColumnFilters(column),
@@ -2656,6 +3339,11 @@ class $$AttemptsTableFilterComposer
     column: $table.endedDay,
     builder: (column) => ColumnFilters(column),
   );
+
+  ColumnFilters<bool> get wallCelebrated => $composableBuilder(
+    column: $table.wallCelebrated,
+    builder: (column) => ColumnFilters(column),
+  );
 }
 
 class $$AttemptsTableOrderingComposer
@@ -2667,6 +3355,11 @@ class $$AttemptsTableOrderingComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  ColumnOrderings<int> get habitId => $composableBuilder(
+    column: $table.habitId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get number => $composableBuilder(
     column: $table.number,
     builder: (column) => ColumnOrderings(column),
@@ -2701,6 +3394,11 @@ class $$AttemptsTableOrderingComposer
     column: $table.endedDay,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get wallCelebrated => $composableBuilder(
+    column: $table.wallCelebrated,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$AttemptsTableAnnotationComposer
@@ -2712,6 +3410,9 @@ class $$AttemptsTableAnnotationComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  GeneratedColumn<int> get habitId =>
+      $composableBuilder(column: $table.habitId, builder: (column) => column);
+
   GeneratedColumn<int> get number =>
       $composableBuilder(column: $table.number, builder: (column) => column);
 
@@ -2738,6 +3439,11 @@ class $$AttemptsTableAnnotationComposer
 
   GeneratedColumn<String> get endedDay =>
       $composableBuilder(column: $table.endedDay, builder: (column) => column);
+
+  GeneratedColumn<bool> get wallCelebrated => $composableBuilder(
+    column: $table.wallCelebrated,
+    builder: (column) => column,
+  );
 }
 
 class $$AttemptsTableTableManager
@@ -2768,6 +3474,7 @@ class $$AttemptsTableTableManager
               $$AttemptsTableAnnotationComposer($db: db, $table: table),
           updateCompanionCallback:
               ({
+                Value<int> habitId = const Value.absent(),
                 Value<int> number = const Value.absent(),
                 Value<String> startDay = const Value.absent(),
                 Value<int> quitTarget = const Value.absent(),
@@ -2775,7 +3482,10 @@ class $$AttemptsTableTableManager
                 Value<String?> resumedDay = const Value.absent(),
                 Value<int?> finalDay = const Value.absent(),
                 Value<String?> endedDay = const Value.absent(),
+                Value<bool> wallCelebrated = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
               }) => AttemptsCompanion(
+                habitId: habitId,
                 number: number,
                 startDay: startDay,
                 quitTarget: quitTarget,
@@ -2783,17 +3493,23 @@ class $$AttemptsTableTableManager
                 resumedDay: resumedDay,
                 finalDay: finalDay,
                 endedDay: endedDay,
+                wallCelebrated: wallCelebrated,
+                rowid: rowid,
               ),
           createCompanionCallback:
               ({
-                Value<int> number = const Value.absent(),
+                required int habitId,
+                required int number,
                 required String startDay,
                 required int quitTarget,
                 Value<int?> firstMissDay = const Value.absent(),
                 Value<String?> resumedDay = const Value.absent(),
                 Value<int?> finalDay = const Value.absent(),
                 Value<String?> endedDay = const Value.absent(),
+                Value<bool> wallCelebrated = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
               }) => AttemptsCompanion.insert(
+                habitId: habitId,
                 number: number,
                 startDay: startDay,
                 quitTarget: quitTarget,
@@ -2801,6 +3517,8 @@ class $$AttemptsTableTableManager
                 resumedDay: resumedDay,
                 finalDay: finalDay,
                 endedDay: endedDay,
+                wallCelebrated: wallCelebrated,
+                rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -2835,12 +3553,14 @@ typedef $$AttemptsTableProcessedTableManager =
     >;
 typedef $$CheckInsTableCreateCompanionBuilder = CheckInsCompanion Function({
   Value<int> id,
+  required int habitId,
   required String day,
   required int attempt,
   required bool tiny,
 });
 typedef $$CheckInsTableUpdateCompanionBuilder = CheckInsCompanion Function({
   Value<int> id,
+  Value<int> habitId,
   Value<String> day,
   Value<int> attempt,
   Value<bool> tiny,
@@ -2857,6 +3577,11 @@ class $$CheckInsTableFilterComposer
   });
   ColumnFilters<int> get id => $composableBuilder(
     column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get habitId => $composableBuilder(
+    column: $table.habitId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -2890,6 +3615,11 @@ class $$CheckInsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get habitId => $composableBuilder(
+    column: $table.habitId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get day => $composableBuilder(
     column: $table.day,
     builder: (column) => ColumnOrderings(column),
@@ -2917,6 +3647,9 @@ class $$CheckInsTableAnnotationComposer
   });
   GeneratedColumn<int> get id =>
       $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<int> get habitId =>
+      $composableBuilder(column: $table.habitId, builder: (column) => column);
 
   GeneratedColumn<String> get day =>
       $composableBuilder(column: $table.day, builder: (column) => column);
@@ -2957,11 +3690,13 @@ class $$CheckInsTableTableManager
           updateCompanionCallback:
               ({
                 Value<int> id = const Value.absent(),
+                Value<int> habitId = const Value.absent(),
                 Value<String> day = const Value.absent(),
                 Value<int> attempt = const Value.absent(),
                 Value<bool> tiny = const Value.absent(),
               }) => CheckInsCompanion(
                 id: id,
+                habitId: habitId,
                 day: day,
                 attempt: attempt,
                 tiny: tiny,
@@ -2969,11 +3704,13 @@ class $$CheckInsTableTableManager
           createCompanionCallback:
               ({
                 Value<int> id = const Value.absent(),
+                required int habitId,
                 required String day,
                 required int attempt,
                 required bool tiny,
               }) => CheckInsCompanion.insert(
                 id: id,
+                habitId: habitId,
                 day: day,
                 attempt: attempt,
                 tiny: tiny,
@@ -3011,6 +3748,7 @@ typedef $$CheckInsTableProcessedTableManager =
     >;
 typedef $$ClipsTableCreateCompanionBuilder = ClipsCompanion Function({
   Value<int> id,
+  required int habitId,
   required ClipType type,
   required String path,
   required int attempt,
@@ -3020,6 +3758,7 @@ typedef $$ClipsTableCreateCompanionBuilder = ClipsCompanion Function({
 });
 typedef $$ClipsTableUpdateCompanionBuilder = ClipsCompanion Function({
   Value<int> id,
+  Value<int> habitId,
   Value<ClipType> type,
   Value<String> path,
   Value<int> attempt,
@@ -3039,6 +3778,11 @@ class $$ClipsTableFilterComposer
   });
   ColumnFilters<int> get id => $composableBuilder(
     column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get habitId => $composableBuilder(
+    column: $table.habitId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3088,6 +3832,11 @@ class $$ClipsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get habitId => $composableBuilder(
+    column: $table.habitId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get type => $composableBuilder(
     column: $table.type,
     builder: (column) => ColumnOrderings(column),
@@ -3130,6 +3879,9 @@ class $$ClipsTableAnnotationComposer
   });
   GeneratedColumn<int> get id =>
       $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<int> get habitId =>
+      $composableBuilder(column: $table.habitId, builder: (column) => column);
 
   GeneratedColumnWithTypeConverter<ClipType, String> get type =>
       $composableBuilder(column: $table.type, builder: (column) => column);
@@ -3183,6 +3935,7 @@ class $$ClipsTableTableManager
           updateCompanionCallback:
               ({
                 Value<int> id = const Value.absent(),
+                Value<int> habitId = const Value.absent(),
                 Value<ClipType> type = const Value.absent(),
                 Value<String> path = const Value.absent(),
                 Value<int> attempt = const Value.absent(),
@@ -3191,6 +3944,7 @@ class $$ClipsTableTableManager
                 Value<int> durationMs = const Value.absent(),
               }) => ClipsCompanion(
                 id: id,
+                habitId: habitId,
                 type: type,
                 path: path,
                 attempt: attempt,
@@ -3201,6 +3955,7 @@ class $$ClipsTableTableManager
           createCompanionCallback:
               ({
                 Value<int> id = const Value.absent(),
+                required int habitId,
                 required ClipType type,
                 required String path,
                 required int attempt,
@@ -3209,6 +3964,7 @@ class $$ClipsTableTableManager
                 required int durationMs,
               }) => ClipsCompanion.insert(
                 id: id,
+                habitId: habitId,
                 type: type,
                 path: path,
                 attempt: attempt,
@@ -3249,19 +4005,25 @@ typedef $$ClipsTableProcessedTableManager =
     >;
 typedef $$FlagsTableCreateCompanionBuilder = FlagsCompanion Function({
   Value<int> id,
-  Value<bool> day4Celebrated,
-  Value<int?> lastWeeklyReplayDayNumber,
   Value<HomeStyle> homeStyle,
   Value<CheckInMode> checkInMode,
   Value<bool> tipsSeen,
+  Value<int?> selectedHabitId,
+  Value<int?> freeHabitId,
+  Value<bool> freeSwitchUsed,
+  Value<ProSource?> proSource,
+  Value<DateTime?> proCheckedAt,
 });
 typedef $$FlagsTableUpdateCompanionBuilder = FlagsCompanion Function({
   Value<int> id,
-  Value<bool> day4Celebrated,
-  Value<int?> lastWeeklyReplayDayNumber,
   Value<HomeStyle> homeStyle,
   Value<CheckInMode> checkInMode,
   Value<bool> tipsSeen,
+  Value<int?> selectedHabitId,
+  Value<int?> freeHabitId,
+  Value<bool> freeSwitchUsed,
+  Value<ProSource?> proSource,
+  Value<DateTime?> proCheckedAt,
 });
 
 class $$FlagsTableFilterComposer
@@ -3275,16 +4037,6 @@ class $$FlagsTableFilterComposer
   });
   ColumnFilters<int> get id => $composableBuilder(
     column: $table.id,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<bool> get day4Celebrated => $composableBuilder(
-    column: $table.day4Celebrated,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<int> get lastWeeklyReplayDayNumber => $composableBuilder(
-    column: $table.lastWeeklyReplayDayNumber,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3304,6 +4056,32 @@ class $$FlagsTableFilterComposer
     column: $table.tipsSeen,
     builder: (column) => ColumnFilters(column),
   );
+
+  ColumnFilters<int> get selectedHabitId => $composableBuilder(
+    column: $table.selectedHabitId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get freeHabitId => $composableBuilder(
+    column: $table.freeHabitId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get freeSwitchUsed => $composableBuilder(
+    column: $table.freeSwitchUsed,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<ProSource?, ProSource, String> get proSource =>
+      $composableBuilder(
+        column: $table.proSource,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+
+  ColumnFilters<DateTime> get proCheckedAt => $composableBuilder(
+    column: $table.proCheckedAt,
+    builder: (column) => ColumnFilters(column),
+  );
 }
 
 class $$FlagsTableOrderingComposer
@@ -3317,16 +4095,6 @@ class $$FlagsTableOrderingComposer
   });
   ColumnOrderings<int> get id => $composableBuilder(
     column: $table.id,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<bool> get day4Celebrated => $composableBuilder(
-    column: $table.day4Celebrated,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<int> get lastWeeklyReplayDayNumber => $composableBuilder(
-    column: $table.lastWeeklyReplayDayNumber,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -3344,6 +4112,31 @@ class $$FlagsTableOrderingComposer
     column: $table.tipsSeen,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<int> get selectedHabitId => $composableBuilder(
+    column: $table.selectedHabitId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get freeHabitId => $composableBuilder(
+    column: $table.freeHabitId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get freeSwitchUsed => $composableBuilder(
+    column: $table.freeSwitchUsed,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get proSource => $composableBuilder(
+    column: $table.proSource,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get proCheckedAt => $composableBuilder(
+    column: $table.proCheckedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$FlagsTableAnnotationComposer
@@ -3358,16 +4151,6 @@ class $$FlagsTableAnnotationComposer
   GeneratedColumn<int> get id =>
       $composableBuilder(column: $table.id, builder: (column) => column);
 
-  GeneratedColumn<bool> get day4Celebrated => $composableBuilder(
-    column: $table.day4Celebrated,
-    builder: (column) => column,
-  );
-
-  GeneratedColumn<int> get lastWeeklyReplayDayNumber => $composableBuilder(
-    column: $table.lastWeeklyReplayDayNumber,
-    builder: (column) => column,
-  );
-
   GeneratedColumnWithTypeConverter<HomeStyle, String> get homeStyle =>
       $composableBuilder(column: $table.homeStyle, builder: (column) => column);
 
@@ -3379,6 +4162,29 @@ class $$FlagsTableAnnotationComposer
 
   GeneratedColumn<bool> get tipsSeen =>
       $composableBuilder(column: $table.tipsSeen, builder: (column) => column);
+
+  GeneratedColumn<int> get selectedHabitId => $composableBuilder(
+    column: $table.selectedHabitId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get freeHabitId => $composableBuilder(
+    column: $table.freeHabitId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get freeSwitchUsed => $composableBuilder(
+    column: $table.freeSwitchUsed,
+    builder: (column) => column,
+  );
+
+  GeneratedColumnWithTypeConverter<ProSource?, String> get proSource =>
+      $composableBuilder(column: $table.proSource, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get proCheckedAt => $composableBuilder(
+    column: $table.proCheckedAt,
+    builder: (column) => column,
+  );
 }
 
 class $$FlagsTableTableManager
@@ -3410,34 +4216,46 @@ class $$FlagsTableTableManager
           updateCompanionCallback:
               ({
                 Value<int> id = const Value.absent(),
-                Value<bool> day4Celebrated = const Value.absent(),
-                Value<int?> lastWeeklyReplayDayNumber = const Value.absent(),
                 Value<HomeStyle> homeStyle = const Value.absent(),
                 Value<CheckInMode> checkInMode = const Value.absent(),
                 Value<bool> tipsSeen = const Value.absent(),
+                Value<int?> selectedHabitId = const Value.absent(),
+                Value<int?> freeHabitId = const Value.absent(),
+                Value<bool> freeSwitchUsed = const Value.absent(),
+                Value<ProSource?> proSource = const Value.absent(),
+                Value<DateTime?> proCheckedAt = const Value.absent(),
               }) => FlagsCompanion(
                 id: id,
-                day4Celebrated: day4Celebrated,
-                lastWeeklyReplayDayNumber: lastWeeklyReplayDayNumber,
                 homeStyle: homeStyle,
                 checkInMode: checkInMode,
                 tipsSeen: tipsSeen,
+                selectedHabitId: selectedHabitId,
+                freeHabitId: freeHabitId,
+                freeSwitchUsed: freeSwitchUsed,
+                proSource: proSource,
+                proCheckedAt: proCheckedAt,
               ),
           createCompanionCallback:
               ({
                 Value<int> id = const Value.absent(),
-                Value<bool> day4Celebrated = const Value.absent(),
-                Value<int?> lastWeeklyReplayDayNumber = const Value.absent(),
                 Value<HomeStyle> homeStyle = const Value.absent(),
                 Value<CheckInMode> checkInMode = const Value.absent(),
                 Value<bool> tipsSeen = const Value.absent(),
+                Value<int?> selectedHabitId = const Value.absent(),
+                Value<int?> freeHabitId = const Value.absent(),
+                Value<bool> freeSwitchUsed = const Value.absent(),
+                Value<ProSource?> proSource = const Value.absent(),
+                Value<DateTime?> proCheckedAt = const Value.absent(),
               }) => FlagsCompanion.insert(
                 id: id,
-                day4Celebrated: day4Celebrated,
-                lastWeeklyReplayDayNumber: lastWeeklyReplayDayNumber,
                 homeStyle: homeStyle,
                 checkInMode: checkInMode,
                 tipsSeen: tipsSeen,
+                selectedHabitId: selectedHabitId,
+                freeHabitId: freeHabitId,
+                freeSwitchUsed: freeSwitchUsed,
+                proSource: proSource,
+                proCheckedAt: proCheckedAt,
               ),
           withReferenceMapper: (p0) => p0
               .map(

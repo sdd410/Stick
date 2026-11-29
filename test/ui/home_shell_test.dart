@@ -169,6 +169,9 @@ void main() {
     await pump(t);
     await tab(t, 'Settings');
     await t.scrollUntilVisible(find.text('Fresh start'), 200);
+    // Clear of the bottom tab bar.
+    await t.ensureVisible(find.text('Fresh start'));
+    await t.pumpAndSettle();
     await t.tap(find.text('Fresh start'));
     await t.pumpAndSettle();
     await t.tap(find.text('Yes, start fresh'));

@@ -88,7 +88,7 @@ void main() {
     expect(find.byType(TinyTimerScreen), findsNothing);
   });
 
-  testWidgets('rescue chip → timer → Done checks in and celebrates day 4', (
+  testWidgets('rescue chip → timer → Done checks in and celebrates the wall', (
     t,
   ) async {
     final db = db_.StickDatabase.forTesting(NativeDatabase.memory());
@@ -124,7 +124,7 @@ void main() {
     });
     await t.pumpAndSettle();
     expect(c.home!.checkedInToday, isTrue);
-    // Day 3 → 4 through the timer still gets the Day 4 screen.
-    expect(find.text('Day 4. You made it past the drop-off.'), findsOneWidget);
+    // Day 3 → 4 through the timer still gets the wall screen.
+    expect(find.text('Day 4.'), findsOneWidget);
   });
 }

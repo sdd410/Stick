@@ -9,17 +9,24 @@ import 'package:stick/controller/stick_controller.dart';
 import 'package:stick/controller/stick_scope.dart';
 import 'package:stick/data/database.dart' as db_;
 import 'package:stick/data/repository.dart';
+import 'package:stick/domain/entitlement.dart';
 import 'package:stick/domain/models.dart';
+import 'package:stick/domain/tiers.dart';
+import 'package:stick/ui/pro/pro_screen.dart';
 import 'package:stick/domain/day_clock.dart';
 import 'package:stick/domain/onboarding.dart';
 import 'package:stick/domain/week_strip.dart';
 import 'package:stick/theme.dart';
+import 'package:stick/ui/celebration/day14_screen.dart';
+import 'package:stick/ui/celebration/wall_screen.dart';
 import 'package:stick/ui/home/home_big_number.dart';
 import 'package:stick/ui/home/home_screen.dart';
 import 'package:stick/ui/home/slide_to_check_in.dart';
 import 'package:stick/ui/home/week_strip_view.dart';
 
+import '../support/fake_share_service.dart';
 import '../support/home_helpers.dart';
+import '../support/multi_habit.dart';
 
 class FakeController extends StickController {
   FakeController(db_.StickDatabase db, this._home, this._snap)
@@ -35,7 +42,10 @@ class FakeController extends StickController {
 
   /// When true, a check-in moves to the next day like the real controller.
   bool advance = false;
-  bool day4Next = false;
+  bool wallNext = false;
+  bool dayFourteenNext = false;
+  int wallSeen = 0;
+  int dayFourteenSeen = 0;
   int pickUps = 0;
   Completer<void>? gate;
 
@@ -54,10 +64,25 @@ class FakeController extends StickController {
       _home = _home.copyWith(
         dayNumber: _home.dayNumber + 1,
         checkedInToday: true,
-        showDay4: day4Next,
+        showWall: wallNext,
+        showDayFourteen: dayFourteenNext,
       );
       notifyListeners();
     }
+  }
+
+  @override
+  Future<void> markWallSeen() async {
+    wallSeen++;
+    _home = _home.copyWith(showWall: false);
+    notifyListeners();
+  }
+
+  @override
+  Future<void> markDayFourteenSeen() async {
+    dayFourteenSeen++;
+    _home = _home.copyWith(showDayFourteen: false);
+    notifyListeners();
   }
 
   @override
@@ -66,6 +91,11 @@ class FakeController extends StickController {
   int tipsMarked = 0;
   @override
   Future<void> markTipsSeen() async => tipsMarked++;
+
+  /// Set to make the fake Pro.
+  Entitlement? ent;
+  @override
+  Entitlement get entitlement => ent ?? super.entitlement;
 }
 
 HomeState state({
@@ -84,7 +114,8 @@ HomeState state({
   rescue: rescue,
   quitTarget: 5,
   lastQuitDay: lastQuitDay,
-  showDay4: false,
+  showWall: false,
+  wallKnown: false,
   weeklyReplayDue: false,
   clipPrompt: clipPrompt,
   firstMissToRecord: null,
@@ -103,6 +134,7 @@ Snapshot snap({
   bool tipsSeen = true,
 }) => Snapshot(
   habit: Habit(
+    id: 1,
     name: name,
     tiny: tiny,
     why: why,
@@ -116,8 +148,6 @@ Snapshot snap({
   allCheckIns: checkIns,
   clips: clips,
   flags: Flags(
-    day4Celebrated: false,
-    lastWeeklyReplayDayNumber: null,
     homeStyle: homeStyle,
     checkInMode: checkInMode,
     tipsSeen: tipsSeen,
@@ -133,6 +163,8 @@ final clip = Clip(
   durationMs: 5000,
   attempt: 1,
 );
+
+void _noop() {}
 
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -150,6 +182,9 @@ void main() {
     void Function(Future<void> Function())? onOpenTimer,
     bool noMotion = false,
     void Function(FakeController)? before,
+    FakeShareService? share,
+    // As in the app: Home always has the History hint under the week.
+    VoidCallback? onOpenHistory = _noop,
   }) async {
     final c = FakeController(db, s, sn ?? snap());
     before?.call(c);
@@ -163,16 +198,66 @@ void main() {
             child: child!,
           ),
           home: HomeScreen(
+            shareService: share ?? FakeShareService(),
             onOpenTimer: onOpenTimer,
             onOpenProgress: onOpenProgress,
             onAddMessage: onAddMessage,
             onPlayReplay: onPlayReplay,
+            onOpenHistory: onOpenHistory,
           ),
         ),
       ),
     );
     return c;
   }
+
+  testWidgets('the 14th check-in opens the day-14 card once', (t) async {
+    final c = await pump(
+      t,
+      state(day: 14),
+      before: (c) => c
+        ..advance = true
+        ..dayFourteenNext = true,
+    );
+    await t.tap(find.text('Done today'));
+    await t.pumpAndSettle();
+    expect(find.byType(WallScreen), findsNothing);
+    expect(find.byType(Day14Screen), findsOneWidget);
+    expect(find.text('Most people quit by day 3. Not me.'), findsOneWidget);
+    await t.tap(find.text('Not now'));
+    await t.pumpAndSettle();
+    expect(find.byType(Day14Screen), findsNothing);
+    expect(c.dayFourteenSeen, 1);
+  });
+
+  testWidgets(
+    'a wall of 14: the wall screen opens first, then the day-14 card, each once',
+    (t) async {
+      final c = await pump(
+        t,
+        state(day: 14),
+        before: (c) => c
+          ..advance = true
+          ..wallNext = true
+          ..dayFourteenNext = true,
+      );
+      await t.tap(find.text('Done today'));
+      await t.pumpAndSettle();
+      expect(find.byType(WallScreen), findsOneWidget);
+      expect(find.byType(Day14Screen), findsNothing);
+      await t.tap(find.text('Keep going'));
+      await t.pumpAndSettle();
+      expect(find.byType(WallScreen), findsNothing);
+      expect(find.byType(Day14Screen), findsOneWidget);
+      await t.tap(find.text('Not now'));
+      await t.pumpAndSettle();
+      expect(find.byType(WallScreen), findsNothing);
+      expect(find.byType(Day14Screen), findsNothing);
+      expect(find.byType(HomeScreen), findsOneWidget);
+      expect(c.wallSeen, 1);
+      expect(c.dayFourteenSeen, 1);
+    },
+  );
 
   testWidgets('normal day shows Done today', (t) async {
     await pump(t, state(day: 3));
@@ -500,7 +585,7 @@ void main() {
       expect(find.byKey(const Key('check-in-flood')), findsNothing);
     });
 
-    testWidgets('reaching day 4 plays two heavy taps before the screen', (
+    testWidgets('reaching the wall plays two heavy taps before the screen', (
       t,
     ) async {
       final haptics = <String>[];
@@ -525,7 +610,7 @@ void main() {
         sn: slideSnap(),
         before: (c) => c
           ..advance = true
-          ..day4Next = true,
+          ..wallNext = true,
       );
       await slideToCheckIn(t);
       await t.pumpAndSettle();
@@ -534,7 +619,51 @@ void main() {
         hasLength(2),
       );
       expect(haptics, contains('HapticFeedbackType.lightImpact'));
-      expect(find.byType(HomeScreen), findsNothing); // Day 4 screen on top
+      expect(find.byType(HomeScreen), findsNothing); // wall screen on top
+    });
+
+    testWidgets('a quiz day of 7 celebrates on day 8, not day 4', (t) async {
+      var now = DateTime(2026, 11, 20, 12);
+      final c = StickController(
+        repo: StickRepository(db),
+        clock: () => now,
+        reminders: NoopReminderSink(),
+      );
+      await t.runAsync(() async {
+        await c.createHabit(
+          name: 'Walk',
+          why: 'x',
+          reminderMinutes: 1140,
+          quizQuitDay: QuitDayAnswer.weekOrTwo,
+        );
+        await c.markTipsSeen();
+      });
+      await t.pumpWidget(
+        StickScope(
+          controller: c,
+          child: MaterialApp(theme: stickTheme(), home: const HomeScreen()),
+        ),
+      );
+      Future<void> slide() async {
+        await t.runAsync(() async {
+          await slideToCheckIn(t);
+          await Future<void>.delayed(const Duration(milliseconds: 300));
+        });
+        await t.pumpAndSettle();
+      }
+
+      for (var i = 1; i <= 7; i++) {
+        expect(c.home!.quitTarget, 7);
+        await slide();
+        if (i < 7) {
+          expect(find.byType(WallScreen), findsNothing, reason: 'check-in $i');
+          now = DateTime(2026, 11, 20 + i, 12);
+          await t.runAsync(c.open);
+          await t.pumpAndSettle();
+        }
+      }
+      expect(find.byType(WallScreen), findsOneWidget);
+      expect(find.text('Day 8.'), findsOneWidget);
     });
 
     testWidgets('rescue shows the timer chip, wired', (t) async {
@@ -697,6 +826,209 @@ void main() {
       await slideToCheckIn(t);
       await t.pumpAndSettle();
       expect(c.checkIns, 1);
+    });
+  });
+
+  group('week strip opens History', () {
+    late DateTime now;
+
+    StickController make({required bool pro}) => StickController(
+      repo: StickRepository(db),
+      clock: () => now,
+      reminders: RecordingSink(),
+      allPro: pro,
+    );
+
+    setUp(() => now = DateTime(2026, 11, 20, 12));
+
+    Future<StickController> home(
+      WidgetTester t, {
+      required bool pro,
+      required VoidCallback onOpenHistory,
+      VoidCallback? onOpenProgress,
+    }) async {
+      final c = make(pro: pro);
+      await t.runAsync(() async {
+        await c.open();
+        await c.createHabit(name: 'Walk', why: 'a', reminderMinutes: 1140);
+        await c.markTipsSeen();
+      });
+      await pumpWithScopes(
+        t,
+        c,
+        HomeScreen(
+          onOpenTimer: (_) {},
+          onOpenHistory: onOpenHistory,
+          onOpenProgress: onOpenProgress,
+        ),
+      );
+      return c;
+    }
+
+    testWidgets('Pro: tapping the week circles or "History ›" opens it', (
+      t,
+    ) async {
+      var opened = 0;
+      await home(t, pro: true, onOpenHistory: () => opened++);
+      expect(find.text('History ›'), findsOneWidget);
+      await t.tap(find.byType(WeekStripView));
+      await t.pumpAndSettle();
+      expect(opened, 1);
+      await t.tap(find.text('History ›'));
+      await t.pumpAndSettle();
+      expect(opened, 2);
+      expect(find.byType(ProScreen), findsNothing);
+    });
+
+    testWidgets('free: the Pro screen opens with History highlighted', (
+      t,
+    ) async {
+      var opened = 0;
+      await home(t, pro: false, onOpenHistory: () => opened++);
+      await t.tap(find.byType(WeekStripView));
+      await t.pumpAndSettle();
+      expect(opened, 0);
+      expect(find.byType(ProScreen), findsOneWidget);
+      expect(
+        t.widget<ProScreen>(find.byType(ProScreen)).highlight,
+        Feature.history,
+      );
+    });
+
+    testWidgets('the attempt pill still opens Progress', (t) async {
+      var history = 0;
+      var progress = 0;
+      await home(
+        t,
+        pro: true,
+        onOpenHistory: () => history++,
+        onOpenProgress: () => progress++,
+      );
+      await t.tap(find.text('Attempt 1 · Day 1'));
+      await t.pumpAndSettle();
+      expect(progress, 1);
+      expect(history, 0);
+    });
+
+    testWidgets('a rescue day drops the hint; the circles still open it', (
+      t,
+    ) async {
+      var opened = 0;
+      await pump(
+        t,
+        state(rescue: RescueReason.quitDay),
+        onOpenHistory: () => opened++,
+        before: (c) => c.ent = const Entitlement(source: ProSource.tester),
+      );
+      expect(find.text('History ›'), findsNothing);
+      await t.tap(find.byType(WeekStripView));
+      await t.pump();
+      expect(opened, 1);
+    });
+
+    testWidgets('no callback, no affordance', (t) async {
+      await pump(t, state(), onOpenHistory: null);
+      expect(find.text('History ›'), findsNothing);
+    });
+  });
+
+  group('read-only after Pro ends', () {
+    late DateTime now;
+    late StickController pc;
+
+    setUp(() {
+      now = DateTime(2026, 11, 20, 12);
+      pc = StickController(
+        repo: StickRepository(db),
+        clock: () => now,
+        reminders: RecordingSink(),
+        allPro: false,
+      );
+    });
+
+    Future<void> endPro(WidgetTester t) => t.runAsync(() async {
+      await seedTwo(pc, (d) => now = now.add(d));
+      await pc.recordOwned(const OwnedPurchases(lifetime: true));
+      await pc.recordOwned(const OwnedPurchases());
+    });
+
+    testWidgets('after Pro ends the second habit is read-only with Renew', (
+      t,
+    ) async {
+      await endPro(t);
+      // Opens on the habit that stays usable.
+      expect(pc.selectedHabitId, 1);
+      await pumpWithScopes(
+        t,
+        pc,
+        HomeScreen(onOpenTimer: (_) {}, onAddMessage: () {}),
+      );
+      expect(find.byKey(const Key('slide-knob')), findsOneWidget);
+
+      await t.runAsync(() => pc.selectHabit(2));
+      await t.pumpAndSettle();
+      expect(find.text('Read'), findsOneWidget);
+      expect(
+        find.text('Pro ended: renew to keep checking in on Read'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('slide-knob')), findsNothing);
+      expect(find.text('Done today'), findsNothing);
+      expect(find.text('Use this habit for free'), findsOneWidget);
+      await t.tap(find.text('Renew'));
+      await t.pumpAndSettle();
+      expect(find.byType(ProScreen), findsOneWidget);
+      expect(
+        t.widget<ProScreen>(find.byType(ProScreen)).highlight,
+        Feature.multipleHabits,
+      );
+    });
+
+    testWidgets('a paused read-only habit shows no Pick it back up', (t) async {
+      await endPro(t);
+      now = now.add(const Duration(days: 10));
+      await t.runAsync(() async {
+        await pc.open();
+        await pc.selectHabit(2);
+      });
+      expect(pc.home!.paused, isTrue);
+      await pumpWithScopes(t, pc, const HomeScreen());
+      expect(find.text('Pick it back up'), findsNothing);
+      expect(
+        find.text('Pro ended: renew to keep checking in on Read'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('Use this habit for free swaps which habit is usable', (
+      t,
+    ) async {
+      await endPro(t);
+      await t.runAsync(() => pc.selectHabit(2));
+      await pumpWithScopes(t, pc, const HomeScreen());
+      await t.tap(find.text('Use this habit for free'));
+      await settleAsync(t);
+      expect(pc.usableHabitIds, {2});
+      expect(pc.selectedHabitId, 2);
+      expect(find.text('Use this habit for free'), findsNothing);
+      expect(find.byKey(const Key('slide-knob')), findsOneWidget);
+      // Walk is the read-only one now.
+      expect(pc.isReadOnly(1), isTrue);
+    });
+
+    testWidgets('once the free switch is used only Renew is left', (t) async {
+      await endPro(t);
+      await t.runAsync(() async {
+        await pc.setFreeHabit(2);
+        await pc.selectHabit(1);
+      });
+      await pumpWithScopes(t, pc, const HomeScreen());
+      expect(find.text('Use this habit for free'), findsNothing);
+      expect(
+        find.text('Pro ended: renew to keep checking in on Walk'),
+        findsOneWidget,
+      );
+      expect(find.text('Renew'), findsOneWidget);
     });
   });
 }

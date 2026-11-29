@@ -33,6 +33,8 @@ class _ReplayScreenState extends State<ReplayScreen>
   int _index = 0;
   bool _started = false;
   bool _playing = false;
+  // True while a long press holds the clip paused.
+  bool _held = false;
   ClipPlayer? _player;
   StreamSubscription<void>? _sub;
   // Bumped on every navigation so a slow load of an older clip is dropped.
@@ -80,6 +82,7 @@ class _ReplayScreenState extends State<ReplayScreen>
     final clips = _clips!;
     final gen = ++_gen;
     _playing = false;
+    _held = false;
     await _disposePlayer();
     if (!mounted || gen != _gen) return;
     if (index >= clips.length) return _close();
@@ -116,6 +119,23 @@ class _ReplayScreenState extends State<ReplayScreen>
     _show(_index - 1, step: -1);
   }
 
+  void _holdStart(LongPressStartDetails _) {
+    final player = _player;
+    if (player == null) return;
+    setState(() => _held = true);
+    _playing = false;
+    player.pause();
+  }
+
+  void _holdEnd() {
+    if (!_held) return;
+    setState(() => _held = false);
+    final player = _player;
+    if (player == null) return;
+    _playing = true;
+    player.play();
+  }
+
   void _start() {
     if (_started || _clips == null || _clips!.isEmpty) return;
     setState(() => _started = true);
@@ -129,6 +149,39 @@ class _ReplayScreenState extends State<ReplayScreen>
     _sub?.cancel();
     _player?.dispose();
     super.dispose();
+  }
+
+  /// One story segment: full before the current clip, filling with
+  /// progress for the current one, empty after it.
+  Widget _segment(int i) {
+    final player = _player;
+    Widget fill(double f) => FractionallySizedBox(
+      alignment: Alignment.centerLeft,
+      widthFactor: f,
+      child: const ColoredBox(color: StickColors.lime),
+    );
+    final Widget bar;
+    if (!_started || i > _index) {
+      bar = fill(0);
+    } else if (i < _index || player == null) {
+      bar = fill(i < _index ? 1 : 0);
+    } else {
+      bar = ValueListenableBuilder<ClipProgress>(
+        valueListenable: player.progress,
+        builder: (_, p, _) => fill(p.fraction),
+      );
+    }
+    return Padding(
+      key: ValueKey('seg$i'),
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(2),
+        child: SizedBox(
+          height: 3,
+          child: ColoredBox(color: Colors.white24, child: bar),
+        ),
+      ),
+    );
   }
 
   @override
@@ -178,24 +231,57 @@ class _ReplayScreenState extends State<ReplayScreen>
                 ),
               )
             else
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.translucent,
-                      onTap: _previous,
-                      child: const SizedBox.expand(),
+              GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onLongPressStart: _holdStart,
+                onLongPressEnd: (_) => _holdEnd(),
+                onLongPressCancel: _holdEnd,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.translucent,
+                        onTap: _previous,
+                        child: const SizedBox.expand(),
+                      ),
+                    ),
+                    Expanded(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.translucent,
+                        onTap: _next,
+                        child: const SizedBox.expand(),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            if (_held)
+              // Below the voice card's time line, clear of the day number.
+              const Align(
+                alignment: Alignment(0, 0.62),
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    key: Key('paused'),
+                    decoration: BoxDecoration(
+                      color: Colors.black54,
+                      borderRadius: BorderRadius.all(Radius.circular(20)),
+                    ),
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 8,
+                      ),
+                      child: Text(
+                        'Paused',
+                        style: TextStyle(
+                          color: StickColors.lime,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                     ),
                   ),
-                  Expanded(
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.translucent,
-                      onTap: _next,
-                      child: const SizedBox.expand(),
-                    ),
-                  ),
-                ],
+                ),
               ),
             SafeArea(
               child: Padding(
@@ -206,19 +292,7 @@ class _ReplayScreenState extends State<ReplayScreen>
                     Row(
                       children: [
                         for (var i = 0; i < count; i++)
-                          Expanded(
-                            child: Container(
-                              key: ValueKey('seg$i'),
-                              height: 3,
-                              margin: const EdgeInsets.symmetric(horizontal: 2),
-                              decoration: BoxDecoration(
-                                color: _started && i <= _index
-                                    ? StickColors.lime
-                                    : Colors.white24,
-                                borderRadius: BorderRadius.circular(2),
-                              ),
-                            ),
-                          ),
+                          Expanded(child: _segment(i)),
                       ],
                     ),
                     Align(

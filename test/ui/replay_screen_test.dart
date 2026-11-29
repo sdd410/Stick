@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stick/controller/stick_controller.dart';
@@ -24,6 +25,10 @@ class FakePlayer implements ClipPlayer {
   Clip? clip;
   bool disposed = false;
   final done = StreamController<void>.broadcast();
+  final prog = ValueNotifier(const ClipProgress());
+
+  @override
+  ValueListenable<ClipProgress> get progress => prog;
 
   @override
   Future<void> load(Clip c) async {
@@ -33,9 +38,24 @@ class FakePlayer implements ClipPlayer {
   }
 
   @override
-  Future<void> play() async => log.add('play ${clip!.id}');
+  Future<void> play() async {
+    log.add('play ${clip!.id}');
+    prog.value = ClipProgress(
+      position: prog.value.position,
+      duration: prog.value.duration,
+      playing: true,
+    );
+  }
+
   @override
-  Future<void> pause() async => log.add('pause ${clip!.id}');
+  Future<void> pause() async {
+    log.add('pause ${clip!.id}');
+    prog.value = ClipProgress(
+      position: prog.value.position,
+      duration: prog.value.duration,
+    );
+  }
+
   @override
   Stream<void> get completed => done.stream;
   @override
@@ -95,7 +115,8 @@ HomeState home7({bool due = true}) => HomeState(
   rescue: RescueReason.none,
   quitTarget: 5,
   lastQuitDay: null,
-  showDay4: false,
+  showWall: false,
+  wallKnown: false,
   weeklyReplayDue: due,
   clipPrompt: false,
   firstMissToRecord: null,
@@ -103,6 +124,7 @@ HomeState home7({bool due = true}) => HomeState(
 
 Snapshot snapWith(List<Clip> clips) => Snapshot(
   habit: Habit(
+    id: 1,
     name: 'Walk',
     tiny: null,
     why: 'Be healthier',
@@ -113,11 +135,7 @@ Snapshot snapWith(List<Clip> clips) => Snapshot(
   ended: const [],
   allCheckIns: const [],
   clips: clips,
-  flags: const Flags(
-    day4Celebrated: false,
-    lastWeeklyReplayDayNumber: null,
-    homeStyle: HomeStyle.bigNumber,
-  ),
+  flags: const Flags(homeStyle: HomeStyle.bigNumber),
 );
 
 /// Navigation is async (dispose, load), so give the microtasks a few turns.
@@ -182,6 +200,19 @@ void main() {
     await settle(t);
   }
 
+  test('ClipProgress.fraction is 0..1 and safe with zero duration', () {
+    const s3 = Duration(seconds: 3);
+    expect(const ClipProgress(position: s3).fraction, 0);
+    expect(
+      const ClipProgress(position: s3, duration: Duration(seconds: 6)).fraction,
+      0.5,
+    );
+    expect(
+      const ClipProgress(position: s3, duration: Duration(seconds: 2)).fraction,
+      1,
+    );
+  });
+
   testWidgets('does not play before tap', (t) async {
     await pumpReplay(t, [mk(1), mk(2)], headline: 'Day 1 you said this.');
     expect(find.text('▶ You have something to say'), findsOneWidget);
@@ -239,6 +270,69 @@ void main() {
     await settle(t);
     players.last.done.add(null);
     await settle(t);
+    expect(find.text('playing 2'), findsOneWidget);
+  });
+
+  Future<TestGesture> holdCenter(WidgetTester t) async {
+    final g = await t.startGesture(const Offset(400, 300));
+    await t.pump(const Duration(milliseconds: 600));
+    return g;
+  }
+
+  testWidgets('long press pauses and release resumes', (t) async {
+    await pumpReplay(t, [mk(1), mk(2)]);
+    await t.tap(find.text('▶ You have something to say'));
+    await settle(t);
+    final g = await holdCenter(t);
+    expect(log.last, 'pause 1');
+    expect(find.byKey(const Key('paused')), findsOneWidget);
+    await g.up();
+    await settle(t);
+    expect(log.last, 'play 1');
+    expect(find.byKey(const Key('paused')), findsNothing);
+  });
+
+  testWidgets('long press does not skip', (t) async {
+    await pumpReplay(t, [mk(1), mk(2)]);
+    await t.tap(find.text('▶ You have something to say'));
+    await settle(t);
+    final g = await holdCenter(t);
+    await g.up();
+    await settle(t);
+    expect(log, isNot(contains('load 2')));
+    expect(find.text('playing 1'), findsOneWidget);
+  });
+
+  testWidgets('current segment fills with progress', (t) async {
+    await pumpReplay(t, [mk(1), mk(2)]);
+    await t.tap(find.text('▶ You have something to say'));
+    await settle(t);
+    players.last.prog.value = const ClipProgress(
+      position: Duration(milliseconds: 2500),
+      duration: Duration(seconds: 5),
+      playing: true,
+    );
+    await t.pump();
+    final fill = t.widget<FractionallySizedBox>(
+      find.descendant(
+        of: find.byKey(const ValueKey('seg0')),
+        matching: find.byType(FractionallySizedBox),
+      ),
+    );
+    expect(fill.widthFactor, 0.5);
+  });
+
+  testWidgets('release after the clip ended does not replay it', (t) async {
+    await pumpReplay(t, [mk(1), mk(2)]);
+    await t.tap(find.text('▶ You have something to say'));
+    await settle(t);
+    final g = await holdCenter(t);
+    players.first.done.add(null);
+    await settle(t);
+    await g.up();
+    await settle(t);
+    final after = log.sublist(log.indexOf('dispose 1'));
+    expect(after, isNot(contains('play 1')));
     expect(find.text('playing 2'), findsOneWidget);
   });
 

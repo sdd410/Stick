@@ -8,6 +8,12 @@
          feature; Stick needs neither. -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove"/>
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" tools:node="remove"/>
+    <!-- Play Billing's telemetry library (datatransport) merges INTERNET.
+         Stick never goes online: billing talks to the Play Store app. -->
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove"/>
+    <!-- home_widget brings WorkManager, which merges FOREGROUND_SERVICE for
+         long-running work. Stick only draws the widget from local prefs. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove"/>
     <uses-feature android:name="android.hardware.camera.any" android:required="false" tools:replace="android:required"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <uses-feature android:name="android.hardware.camera.front" android:required="false"/>
@@ -42,6 +48,72 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- Home-screen widgets (Pro), five designs. They read the app's local
+             prefs only. StickWidgetProvider (design A) keeps its old name. -->
+        <receiver
+            android:name=".StickWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_name_compact">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/stick_widget_info"/>
+        </receiver>
+        <receiver
+            android:name=".StickBigWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_name_big">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/stick_widget_big_info"/>
+        </receiver>
+        <receiver
+            android:name=".StickWeekWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_name_week">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/stick_widget_week_info"/>
+        </receiver>
+        <receiver
+            android:name=".StickRingWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_name_ring">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/stick_widget_ring_info"/>
+        </receiver>
+        <receiver
+            android:name=".StickCardWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_name_card">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/stick_widget_card_info"/>
+        </receiver>
+        <activity
+            android:name=".StickWidgetConfigureActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:theme="@style/StickWidgetConfigureTheme">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/>
+            </intent-filter>
+        </activity>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <receiver
@@ -70,6 +142,14 @@
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SENDTO"/>
+            <data android:scheme="mailto"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="https"/>
         </intent>
     </queries>
 </manifest>

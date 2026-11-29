@@ -1,12 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../../app.dart' show openAddHabit, openPro;
 import '../../controller/stick_controller.dart';
 import '../../controller/stick_scope.dart';
 import '../../domain/battery_tip.dart';
+import '../../domain/entitlement.dart';
 import '../../domain/models.dart';
+import '../../domain/tiers.dart';
+import '../../services/clip_files.dart';
+import '../../services/contact.dart';
 import '../../services/device_info.dart';
 import '../../theme.dart';
+import '../contact/talk_screen.dart';
+import '../habits/archived_screen.dart';
+import '../pro/pro_chip.dart';
+import '../setup/setup_flow.dart';
 import 'battery_tip_card.dart';
 
 const freshStartHeadline = 'Day 1 you said this. Still switching?';
@@ -18,7 +27,20 @@ class SettingsScreen extends StatefulWidget {
     this.onPlayReplay,
     this.readManufacturer = readDeviceManufacturer,
     this.openSystemSettings = openAppSettings,
+    this.openLink = openExternalLink,
+    this.files,
+    this.onRecordFirstClip,
+    this.onShowHome,
   });
+
+  /// Lets the goal-hopping nudge play a Day 1 message; null skips it.
+  final ClipFiles? files;
+
+  /// Passed to the setup flow of a new habit.
+  final Future<void> Function()? onRecordFirstClip;
+
+  /// Goes back to Home after "Add a habit".
+  final VoidCallback? onShowHome;
 
   /// Null hides "Manage clips" (no clip storage).
   final VoidCallback? onManageClips;
@@ -27,10 +49,19 @@ class SettingsScreen extends StatefulWidget {
   final Future<void> Function(String headline)? onPlayReplay;
   final Future<String> Function() readManufacturer;
   final OpenSystemSettings openSystemSettings;
+  final LinkOpener openLink;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
+
+String _proLine(Entitlement e) => switch (e.source) {
+  null => 'More habits, home-screen widget, history heat map',
+  ProSource.tester => 'Testing build: everything is unlocked.',
+  ProSource.monthly => 'You have Pro (Monthly)',
+  ProSource.yearly => 'You have Pro (Yearly)',
+  ProSource.lifetime => 'You have Pro (Lifetime)',
+};
 
 class _SettingsScreenState extends State<SettingsScreen> {
   String? _tip;
@@ -112,6 +143,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return ok == true;
   }
 
+  Future<void> _addHabit() => _guarded(
+    () => openAddHabit(
+      context,
+      files: widget.files,
+      onRecordFirstClip: widget.onRecordFirstClip,
+      onShowHome: widget.onShowHome,
+    ),
+  );
+
+  Future<void> _archive(StickController c, Habit h) => _guarded(() async {
+    if (!c.canArchive(h.id)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Renew Stick Pro to change your free habit'),
+        ),
+      );
+      return;
+    }
+    final ok = await _confirm(
+      'Archive ${h.name}?',
+      'It leaves Home and its reminders stop. Its history stays, and you '
+          'can restore it from Settings.',
+      'Archive',
+    );
+    if (ok) await c.setArchived(h.id, true);
+  });
+
   Future<void> _reset(StickController c) => _guarded(() async {
     final ok = await _confirm(
       'Reset?',
@@ -157,6 +215,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
           false;
       if (!mounted) return;
     }
+    final habitId = c.snapshot?.habit.id;
+    if (habitId != null && c.homes.length >= 2) {
+      // Other habits stay: set up the replacement first and swap it in at
+      // the end, so backing out of setup changes nothing.
+      await nav.push<void>(
+        MaterialPageRoute(
+          builder: (ctx) => SetupFlow(
+            replacing: (habitId: habitId, keepClips: keep),
+            onRecordFirstClip: widget.onRecordFirstClip,
+            onFinished: () {
+              nav.popUntil((r) => r.isFirst);
+              widget.onShowHome?.call();
+            },
+          ),
+        ),
+      );
+      return;
+    }
     await c.freshStart(keepClips: keep);
     nav.popUntil((r) => r.isFirst);
   });
@@ -168,6 +244,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (snap == null) return const Scaffold();
     final h = snap.habit;
     final style = snap.flags.homeStyle;
+    final readOnly = c.isReadOnly(h.id);
+    final canAdd = canUse(Feature.multipleHabits, c.entitlement);
+    final canArchive = c.homes.length >= 2;
+    final hasArchived = c.habits.any((x) => x.archived);
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
       body: ListView(
@@ -176,20 +256,37 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         children: [
           ListTile(
-            title: const Text('Edit habit'),
-            subtitle: Text(h.name),
-            onTap: () => _editHabit(c, h),
+            title: const Text('Stick Pro'),
+            subtitle: Text(_proLine(c.entitlement)),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => openPro(context),
           ),
           ListTile(
-            title: const Text('Reminder time'),
-            subtitle: Text(
-              TimeOfDay(
-                hour: h.reminderMinutes ~/ 60,
-                minute: h.reminderMinutes % 60,
-              ).format(context),
+            title: Row(
+              children: [
+                const Text('Add a habit'),
+                if (!canAdd) ...[const SizedBox(width: 8), const ProChip()],
+              ],
             ),
-            onTap: () => _pickTime(c, h),
+            onTap: _addHabit,
           ),
+          if (!readOnly) ...[
+            ListTile(
+              title: const Text('Edit habit'),
+              subtitle: Text(h.name),
+              onTap: () => _editHabit(c, h),
+            ),
+            ListTile(
+              title: const Text('Reminder time'),
+              subtitle: Text(
+                TimeOfDay(
+                  hour: h.reminderMinutes ~/ 60,
+                  minute: h.reminderMinutes % 60,
+                ).format(context),
+              ),
+              onTap: () => _pickTime(c, h),
+            ),
+          ],
           if (widget.onManageClips != null)
             ListTile(
               title: const Text('Manage clips'),
@@ -240,7 +337,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
           const Divider(height: 32),
-          ListTile(title: const Text('Reset'), onTap: () => _reset(c)),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Text(
+              'Talk to the developer',
+              style: TextStyle(color: StickColors.muted),
+            ),
+          ),
+          ListTile(
+            title: const Text('💡 Suggest a feature'),
+            onTap: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => TalkScreen(open: widget.openLink),
+              ),
+            ),
+          ),
+          ListTile(
+            title: const Text('📸 Instagram @th3_on3guy'),
+            onTap: () => widget.openLink(Uri.parse(instagramUrl)),
+          ),
+          const Divider(height: 32),
+          if (canArchive)
+            ListTile(
+              title: const Text('Archive this habit'),
+              subtitle: Text(h.name),
+              onTap: () => _archive(c, h),
+            ),
+          if (hasArchived)
+            ListTile(
+              title: const Text('Archived habits'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(builder: (_) => const ArchivedScreen()),
+              ),
+            ),
+          if (!readOnly)
+            ListTile(title: const Text('Reset'), onTap: () => _reset(c)),
           ListTile(
             title: const Text('Fresh start'),
             onTap: () => _freshStart(c),

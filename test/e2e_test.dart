@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stick/app.dart';
@@ -10,10 +11,12 @@ import 'package:stick/controller/stick_controller.dart';
 import 'package:stick/controller/stick_scope.dart';
 import 'package:stick/data/database.dart' as db_;
 import 'package:stick/data/repository.dart';
+import 'package:stick/domain/entitlement.dart';
 import 'package:stick/domain/models.dart';
 import 'package:stick/lifecycle.dart';
 import 'package:stick/services/clip_files.dart';
 import 'package:stick/services/clip_recorder.dart';
+import 'package:stick/ui/history/heat_map_screen.dart';
 import 'package:stick/ui/replay/clip_player.dart';
 import 'package:stick/ui/replay/replay_screen.dart';
 
@@ -21,7 +24,7 @@ import 'support/home_helpers.dart';
 
 class _Sink implements ReminderSink {
   @override
-  Future<void> reschedule(Snapshot? s, DateTime now) async {}
+  Future<void> reschedule(List<Snapshot> habits, DateTime now) async {}
   @override
   Future<bool> requestPermission() async => true;
 }
@@ -35,6 +38,9 @@ class _Player implements ClipPlayer {
   Future<void> pause() async {}
   @override
   Stream<void> get completed => const Stream.empty();
+  @override
+  ValueListenable<ClipProgress> get progress =>
+      ValueNotifier(const ClipProgress());
   @override
   Widget view() => const Text('playing');
   @override
@@ -145,8 +151,9 @@ void main() {
     expect(find.text('Just do this. Get to day 4.'), findsOneWidget);
     await checkIn(t);
 
-    // The Day 4 screen opens once.
-    expect(find.text('Day 4. You made it past the drop-off.'), findsOneWidget);
+    // The wall screen opens once (day 3 is the generic wall here).
+    expect(find.text('Day 4.'), findsOneWidget);
+    expect(find.text('Most people quit by day 3.'), findsOneWidget);
     await t.tap(find.text('Keep going'));
     await t.pumpAndSettle();
     expect(find.text('Attempt 1 · Day 4'), findsOneWidget);
@@ -188,14 +195,164 @@ void main() {
     await checkIn(t);
     await goTo(t, DateTime(2026, 11, 26, 12));
     await checkIn(t);
-    // Day 4 was celebrated in attempt 1, so no second celebration.
-    expect(find.text('Day 4. You made it past the drop-off.'), findsNothing);
+    // Attempt 2's wall is its own quit day + 1, so day 4 is not celebrated.
+    expect(find.text('Day 5.'), findsNothing);
     await goTo(t, DateTime(2026, 11, 27, 12));
     expect(
       find.text('Last time you stopped on Day 4. Today is Day 4.'),
       findsOneWidget,
     );
     expect(find.text('Just do this. Get to day 5.'), findsOneWidget);
+
+    // Getting past its own wall (day 5) celebrates with the learned numbers.
+    await checkIn(t);
+    expect(find.text('Day 5.'), findsOneWidget);
+    expect(find.text('Last time you stopped at day 4.'), findsOneWidget);
+    await t.tap(find.text('Keep going'));
+    await t.pumpAndSettle();
+    expect(find.text('Day 5.'), findsNothing);
+  });
+
+  testWidgets('Pro: add a second habit, check in on both the same day, Pro '
+      'ends, one stays usable', (t) async {
+    c = StickController(
+      repo: StickRepository(db),
+      clock: () => now,
+      reminders: _Sink(),
+      clipFiles: ClipFiles(tmp),
+      allPro: false,
+    );
+    await t.runAsync(() async {
+      await c.open();
+      await c.recordOwned(const OwnedPurchases(lifetime: true));
+    });
+    await t.pumpWidget(StickScope(controller: c, child: const StickApp()));
+    Future<void> tapText(String text) async {
+      await t.tap(find.text(text).last);
+      await t.pumpAndSettle();
+    }
+
+    Future<void> runSetup(String habit, String why) async {
+      await tapText('Start');
+      await tapText('Skip');
+      await tapText('Skip');
+      await tapText(habit);
+      await tapText('Continue');
+      await t.enterText(find.byType(TextField), why);
+      await tapText('Continue');
+      await tapText('Continue');
+      await settle(t);
+      await tapText('Got it');
+      await tapText('I promise');
+      await settle(t);
+    }
+
+    await runSetup('Walk', 'Head clear');
+    expect(find.text('Walk'), findsOneWidget);
+    expect(find.byKey(const Key('habit-switcher')), findsNothing);
+
+    // Settings → Add a habit: day 1 of Walk, so the nudge comes first.
+    await t.tap(find.byIcon(Icons.settings_outlined));
+    await t.pumpAndSettle();
+    await tapText('Add a habit');
+    expect(find.text("You're on day 1 of Walk."), findsOneWidget);
+    await tapText('Add anyway');
+    await runSetup('Read', 'Calm');
+
+    // Back on Home with Read selected.
+    expect(find.text('Read'), findsOneWidget);
+    expect(find.text('Attempt 1 · Day 1'), findsOneWidget);
+    await checkIn(t);
+    expect(find.text('Done for today ✓'), findsOneWidget);
+
+    // Switch to Walk and check in there too.
+    await t.tap(find.byKey(const Key('habit-switcher')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('habit-row-1')));
+    await settle(t);
+    expect(find.text('Walk'), findsOneWidget);
+    expect(find.text('Slide when done'), findsOneWidget);
+    await checkIn(t);
+    expect(c.homes[1]!.checkedInToday, isTrue);
+    expect(c.homes[2]!.checkedInToday, isTrue);
+
+    // Pro ends: nothing is deleted, Walk (the oldest) stays usable.
+    await t.runAsync(() => c.recordOwned(const OwnedPurchases()));
+    await t.pumpAndSettle();
+    expect(c.habits, hasLength(2));
+    expect(c.usableHabitIds, {1});
+    expect(find.text('Walk'), findsOneWidget);
+    expect(find.text('Done for today ✓'), findsOneWidget);
+
+    await t.tap(find.byKey(const Key('habit-switcher')));
+    await t.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('habit-row-2')),
+        matching: find.text('Read-only'),
+      ),
+      findsOneWidget,
+    );
+    await t.tap(find.byKey(const ValueKey('habit-row-2')));
+    await settle(t);
+    expect(
+      find.text('Pro ended: renew to keep checking in on Read'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('slide-knob')), findsNothing);
+  });
+
+  testWidgets('a card-widget tap (stick://home) switches to Home', (t) async {
+    await t.runAsync(() async {
+      await c.open();
+      await c.createHabit(name: 'Walk', why: 'x', reminderMinutes: 1140);
+    });
+    final clicks = StreamController<Uri?>();
+    addTearDown(clicks.close);
+    await t.pumpWidget(
+      StickLifecycle(
+        controller: c,
+        files: ClipFiles(tmp),
+        recorder: _Recorder(),
+        launchPayload: () async => null,
+        playerFactory: _Player.new,
+        widgetClicks: clicks.stream,
+      ),
+    );
+    await settle(t);
+    int selected() =>
+        t.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex;
+    await t.tap(find.byType(NavigationDestination).at(1));
+    await settle(t);
+    expect(selected(), 1);
+    clicks.add(Uri.parse('stick://open'));
+    await settle(t);
+    expect(selected(), 1);
+    clicks.add(Uri.parse('stick://home?habit=${c.selectedHabitId}'));
+    await settle(t);
+    expect(selected(), 0);
+  });
+
+  testWidgets('Pro: the week circles on Home open History for the habit', (
+    t,
+  ) async {
+    final pro = StickController(
+      repo: StickRepository(db),
+      clock: () => now,
+      reminders: _Sink(),
+      allPro: true,
+    );
+    await t.runAsync(() async {
+      await pro.open();
+      await pro.createHabit(name: 'Walk', why: 'x', reminderMinutes: 1140);
+      await pro.markTipsSeen();
+    });
+    await t.pumpWidget(StickScope(controller: pro, child: const StickApp()));
+    await settle(t);
+    await t.tap(find.text('History ›'));
+    await settle(t);
+    expect(find.byType(HeatMapScreen), findsOneWidget);
+    expect(find.textContaining('Walk'), findsOneWidget);
   });
 
   group('launched by a reminder tap', () {
@@ -260,6 +417,51 @@ void main() {
       });
       await settle(t);
       await settle(t);
+      expect(find.byType(ReplayScreen), findsOneWidget);
+    });
+
+    testWidgets('replay:<id> selects that habit and plays its clips', (
+      t,
+    ) async {
+      late int walk;
+      late int read;
+      await t.runAsync(() async {
+        await c.open();
+        final files = ClipFiles(tmp);
+        await c.createHabit(name: 'Walk', why: 'x', reminderMinutes: 1140);
+        walk = c.selectedHabitId!;
+        final a = files.newPath(ClipType.voice, now);
+        File(a).writeAsBytesSync([1]);
+        await c.addClip(ClipType.voice, a, 3000);
+        await c.createHabit(name: 'Read', why: 'y', reminderMinutes: 1200);
+        read = c.selectedHabitId!;
+        final b = files.newPath(
+          ClipType.voice,
+          now.add(const Duration(seconds: 1)),
+        );
+        File(b).writeAsBytesSync([2]);
+        await c.addClip(ClipType.voice, b, 3000);
+      });
+      expect(c.selectedHabitId, read);
+      final walkClips = c.snapshotOf(walk)!.clips;
+      await t.pumpWidget(
+        StickLifecycle(
+          controller: c,
+          files: ClipFiles(tmp),
+          recorder: _Recorder(),
+          launchPayload: () async => 'replay:$walk',
+          playerFactory: _Player.new,
+        ),
+      );
+      await settle(t);
+      await settle(t);
+      expect(c.selectedHabitId, walk);
+      final replay = t.widget<ReplayScreen>(find.byType(ReplayScreen));
+      expect(replay.clips.map((x) => x.id), walkClips.map((x) => x.id));
+    });
+
+    testWidgets('replay:<unknown id> plays the selected habit', (t) async {
+      await boot(t, 'replay:99');
       expect(find.byType(ReplayScreen), findsOneWidget);
     });
 

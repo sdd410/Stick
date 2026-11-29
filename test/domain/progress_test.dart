@@ -3,11 +3,7 @@ import 'package:stick/data/repository.dart';
 import 'package:stick/domain/models.dart';
 import 'package:stick/domain/progress.dart';
 
-const _flags = Flags(
-  day4Celebrated: false,
-  lastWeeklyReplayDayNumber: null,
-  homeStyle: HomeStyle.bigNumber,
-);
+const _flags = Flags(homeStyle: HomeStyle.bigNumber);
 
 Snapshot snap({
   required List<Attempt> ended,
@@ -16,6 +12,7 @@ Snapshot snap({
   List<Clip> clips = const [],
 }) => Snapshot(
   habit: Habit(
+    id: 1,
     name: 'Walk',
     tiny: null,
     why: 'x',
@@ -37,7 +34,8 @@ HomeState home(int attempt, int day, int target) => HomeState(
   rescue: RescueReason.none,
   quitTarget: target,
   lastQuitDay: null,
-  showDay4: false,
+  showWall: false,
+  wallKnown: false,
   weeklyReplayDue: false,
   clipPrompt: false,
   firstMissToRecord: null,

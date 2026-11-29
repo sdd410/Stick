@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_name_compact">Stick · Compact</string>
+    <string name="widget_name_big">Stick · Big number</string>
+    <string name="widget_name_week">Stick · Week</string>
+    <string name="widget_name_ring">Stick · Milestone</string>
+    <string name="widget_name_card">Stick · Card</string>
+    <string name="widget_desc_compact">Emoji, day count and habit. Lime once you checked in today.</string>
+    <string name="widget_desc_big">Your day count, big. Lime once you checked in today.</string>
+    <string name="widget_desc_week">Day count and this week\'s check-ins.</string>
+    <string name="widget_desc_ring">A ring filling toward your next milestone.</string>
+    <string name="widget_desc_card">Habit, day count and a check-in button that opens Home.</string>
+    <string name="widget_locked_line1">Your day count, here.</string>
+    <string name="widget_locked_pro">Stick Pro</string>
+    <string name="widget_locked_rest">Tap to unlock</string>
+    <string name="widget_open">Open Stick</string>
+    <string name="widget_not_yet">not yet</string>
+    <string name="widget_done">done ✓</string>
+    <string name="widget_line_caption">Today\'s line</string>
+    <string name="widget_check_in">Check in →</string>
+    <string name="widget_done_pill">Done ✓</string>
+    <string name="widget_pick_title">Which habit should this widget show?</string>
+    <string name="widget_pick_highlight">show</string>
+    <string name="widget_pick_sub">Pick one. You can change it later.</string>
+    <string name="widget_pick_add">Add widget</string>
+    <string name="widget_pick_cancel">Cancel</string>
+</resources>

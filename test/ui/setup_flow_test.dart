@@ -18,7 +18,7 @@ class _Sink implements ReminderSink {
   int asked = 0;
 
   @override
-  Future<void> reschedule(Snapshot? s, DateTime now) async {}
+  Future<void> reschedule(List<Snapshot> habits, DateTime now) async {}
 
   @override
   Future<bool> requestPermission() async {

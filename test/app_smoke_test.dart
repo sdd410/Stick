@@ -7,6 +7,7 @@ import 'package:stick/controller/stick_controller.dart';
 import 'package:stick/controller/stick_scope.dart';
 import 'package:stick/data/database.dart' as db_;
 import 'package:stick/data/repository.dart';
+import 'package:stick/domain/models.dart';
 
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -63,12 +64,13 @@ class _FlakyRepo extends StickRepository {
   _FlakyRepo(super.db);
   bool fail = true;
 
+  // The first read of every load.
   @override
-  Future<Snapshot?> load() async {
+  Future<Flags> flags() async {
     if (fail) {
       fail = false;
       throw StateError('disk hiccup');
     }
-    return super.load();
+    return super.flags();
   }
 }
