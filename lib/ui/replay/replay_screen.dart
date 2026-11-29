@@ -257,7 +257,9 @@ class _ReplayScreenState extends State<ReplayScreen>
                 ),
               ),
             if (_held)
-              const Center(
+              // Below the voice card's time line, clear of the day number.
+              const Align(
+                alignment: Alignment(0, 0.62),
                 child: IgnorePointer(
                   child: DecoratedBox(
                     key: Key('paused'),
