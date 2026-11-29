@@ -1,4 +1,4 @@
-New in 1.2:
+New in 1.2.1:
 • Stick Pro: more than one habit, home-screen widgets and a history heat map. Monthly, yearly (7 days free) or once.
 • A new line in your daily reminder.
 • Day 14 card to share on Instagram.
