@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../domain/models.dart';
-import '../../theme.dart';
+import 'voice_card.dart';
 
 /// Where playback is in the loaded clip.
 @immutable
@@ -59,7 +59,7 @@ typedef ClipPlayerFactory = ClipPlayer Function();
 
 ClipPlayer videoPlayerClipPlayer() => VideoPlayerClipPlayer();
 
-/// Plays .mp4 and .m4a through video_player. Voice shows a lime card.
+/// Plays .mp4 and .m4a through video_player. Voice shows a [VoiceCard].
 class VideoPlayerClipPlayer implements ClipPlayer {
   VideoPlayerController? _controller;
   Clip? _clip;
@@ -110,29 +110,7 @@ class VideoPlayerClipPlayer implements ClipPlayer {
     final controller = _controller!;
     final clip = _clip!;
     if (clip.type == ClipType.voice) {
-      return Container(
-        margin: const EdgeInsets.fromLTRB(24, 120, 24, 120),
-        decoration: BoxDecoration(
-          color: StickColors.lime,
-          borderRadius: BorderRadius.circular(28),
-        ),
-        alignment: Alignment.center,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.graphic_eq, size: 96, color: StickColors.bg),
-            const SizedBox(height: 16),
-            Text(
-              'Day ${clip.dayNumber}',
-              style: const TextStyle(
-                fontSize: 40,
-                fontWeight: FontWeight.w800,
-                color: StickColors.bg,
-              ),
-            ),
-          ],
-        ),
-      );
+      return VoiceCard(clip: clip, progress: _progress);
     }
     return Center(
       child: AspectRatio(
