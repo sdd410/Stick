@@ -273,6 +273,69 @@ void main() {
     expect(find.text('playing 2'), findsOneWidget);
   });
 
+  Future<TestGesture> holdCenter(WidgetTester t) async {
+    final g = await t.startGesture(const Offset(400, 300));
+    await t.pump(const Duration(milliseconds: 600));
+    return g;
+  }
+
+  testWidgets('long press pauses and release resumes', (t) async {
+    await pumpReplay(t, [mk(1), mk(2)]);
+    await t.tap(find.text('▶ You have something to say'));
+    await settle(t);
+    final g = await holdCenter(t);
+    expect(log.last, 'pause 1');
+    expect(find.byKey(const Key('paused')), findsOneWidget);
+    await g.up();
+    await settle(t);
+    expect(log.last, 'play 1');
+    expect(find.byKey(const Key('paused')), findsNothing);
+  });
+
+  testWidgets('long press does not skip', (t) async {
+    await pumpReplay(t, [mk(1), mk(2)]);
+    await t.tap(find.text('▶ You have something to say'));
+    await settle(t);
+    final g = await holdCenter(t);
+    await g.up();
+    await settle(t);
+    expect(log, isNot(contains('load 2')));
+    expect(find.text('playing 1'), findsOneWidget);
+  });
+
+  testWidgets('current segment fills with progress', (t) async {
+    await pumpReplay(t, [mk(1), mk(2)]);
+    await t.tap(find.text('▶ You have something to say'));
+    await settle(t);
+    players.last.prog.value = const ClipProgress(
+      position: Duration(milliseconds: 2500),
+      duration: Duration(seconds: 5),
+      playing: true,
+    );
+    await t.pump();
+    final fill = t.widget<FractionallySizedBox>(
+      find.descendant(
+        of: find.byKey(const ValueKey('seg0')),
+        matching: find.byType(FractionallySizedBox),
+      ),
+    );
+    expect(fill.widthFactor, 0.5);
+  });
+
+  testWidgets('release after the clip ended does not replay it', (t) async {
+    await pumpReplay(t, [mk(1), mk(2)]);
+    await t.tap(find.text('▶ You have something to say'));
+    await settle(t);
+    final g = await holdCenter(t);
+    players.first.done.add(null);
+    await settle(t);
+    await g.up();
+    await settle(t);
+    final after = log.sublist(log.indexOf('dispose 1'));
+    expect(after, isNot(contains('play 1')));
+    expect(find.text('playing 2'), findsOneWidget);
+  });
+
   testWidgets('all files missing closes the screen', (t) async {
     await pumpReplay(t, [mk(1)], present: {});
     expect(find.text('open'), findsOneWidget);
