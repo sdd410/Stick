@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stick/app.dart';
@@ -37,6 +38,9 @@ class _Player implements ClipPlayer {
   Future<void> pause() async {}
   @override
   Stream<void> get completed => const Stream.empty();
+  @override
+  ValueListenable<ClipProgress> get progress =>
+      ValueNotifier(const ClipProgress());
   @override
   Widget view() => const Text('playing');
   @override

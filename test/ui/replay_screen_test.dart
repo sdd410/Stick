@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stick/controller/stick_controller.dart';
@@ -24,6 +25,10 @@ class FakePlayer implements ClipPlayer {
   Clip? clip;
   bool disposed = false;
   final done = StreamController<void>.broadcast();
+  final prog = ValueNotifier(const ClipProgress());
+
+  @override
+  ValueListenable<ClipProgress> get progress => prog;
 
   @override
   Future<void> load(Clip c) async {
@@ -33,9 +38,24 @@ class FakePlayer implements ClipPlayer {
   }
 
   @override
-  Future<void> play() async => log.add('play ${clip!.id}');
+  Future<void> play() async {
+    log.add('play ${clip!.id}');
+    prog.value = ClipProgress(
+      position: prog.value.position,
+      duration: prog.value.duration,
+      playing: true,
+    );
+  }
+
   @override
-  Future<void> pause() async => log.add('pause ${clip!.id}');
+  Future<void> pause() async {
+    log.add('pause ${clip!.id}');
+    prog.value = ClipProgress(
+      position: prog.value.position,
+      duration: prog.value.duration,
+    );
+  }
+
   @override
   Stream<void> get completed => done.stream;
   @override
@@ -179,6 +199,19 @@ void main() {
     await t.tap(find.text('open'));
     await settle(t);
   }
+
+  test('ClipProgress.fraction is 0..1 and safe with zero duration', () {
+    const s3 = Duration(seconds: 3);
+    expect(const ClipProgress(position: s3).fraction, 0);
+    expect(
+      const ClipProgress(position: s3, duration: Duration(seconds: 6)).fraction,
+      0.5,
+    );
+    expect(
+      const ClipProgress(position: s3, duration: Duration(seconds: 2)).fraction,
+      1,
+    );
+  });
 
   testWidgets('does not play before tap', (t) async {
     await pumpReplay(t, [mk(1), mk(2)], headline: 'Day 1 you said this.');

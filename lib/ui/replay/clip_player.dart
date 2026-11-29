@@ -1,11 +1,41 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../domain/models.dart';
 import '../../theme.dart';
+
+/// Where playback is in the loaded clip.
+@immutable
+class ClipProgress {
+  const ClipProgress({
+    this.position = Duration.zero,
+    this.duration = Duration.zero,
+    this.playing = false,
+  });
+
+  final Duration position;
+  final Duration duration;
+  final bool playing;
+
+  /// 0..1; 0 when the duration is unknown.
+  double get fraction => duration <= Duration.zero
+      ? 0
+      : (position.inMicroseconds / duration.inMicroseconds).clamp(0.0, 1.0);
+
+  @override
+  bool operator ==(Object other) =>
+      other is ClipProgress &&
+      other.position == position &&
+      other.duration == duration &&
+      other.playing == playing;
+
+  @override
+  int get hashCode => Object.hash(position, duration, playing);
+}
 
 /// Playback behind an interface so widget tests avoid platform channels.
 abstract class ClipPlayer {
@@ -16,6 +46,9 @@ abstract class ClipPlayer {
 
   /// Fires once when playback reaches the end.
   Stream<void> get completed;
+
+  /// Position, duration and playing state of the loaded clip.
+  ValueListenable<ClipProgress> get progress;
 
   /// Full-screen content for the loaded clip.
   Widget view();
@@ -33,9 +66,13 @@ class VideoPlayerClipPlayer implements ClipPlayer {
   final _done = StreamController<void>.broadcast();
   bool _fired = false;
   bool _disposed = false;
+  final _progress = ValueNotifier(const ClipProgress());
 
   @override
   Stream<void> get completed => _done.stream;
+
+  @override
+  ValueListenable<ClipProgress> get progress => _progress;
 
   @override
   Future<void> load(Clip clip) async {
@@ -46,6 +83,12 @@ class VideoPlayerClipPlayer implements ClipPlayer {
     if (_disposed) return;
     controller.addListener(() {
       final v = controller.value;
+      if (_disposed) return;
+      _progress.value = ClipProgress(
+        position: v.position,
+        duration: v.duration,
+        playing: v.isPlaying,
+      );
       if (!_fired &&
           v.isInitialized &&
           v.duration > Duration.zero &&
@@ -103,6 +146,7 @@ class VideoPlayerClipPlayer implements ClipPlayer {
   Future<void> dispose() async {
     _disposed = true;
     await _controller?.dispose();
+    _progress.dispose();
     await _done.close();
   }
 }
