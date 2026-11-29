@@ -131,6 +131,7 @@ Future<void> openAddHabit(
   await nav.push<void>(
     MaterialPageRoute(
       builder: (ctx) => SetupFlow(
+        copyFrom: firstHabit(c.habits),
         onRecordFirstClip: onRecordFirstClip,
         onFinished: () {
           Navigator.of(ctx).pop();

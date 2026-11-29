@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
@@ -17,8 +19,13 @@ class _Sink implements ReminderSink {
   final bool throws;
   int asked = 0;
 
+  /// When set, rescheduling waits on it, which holds a save open.
+  Completer<void>? hold;
+
   @override
-  Future<void> reschedule(List<Snapshot> habits, DateTime now) async {}
+  Future<void> reschedule(List<Snapshot> habits, DateTime now) async {
+    await hold?.future;
+  }
 
   @override
   Future<bool> requestPermission() async {
@@ -386,6 +393,160 @@ void main() {
       await t.pump();
       expect(t.takeException(), isNull);
       expect(find.text('Why are you starting?'), findsOneWidget);
+    });
+  });
+
+  group('short flow (a habit next to others)', () {
+    /// Seeds a first habit, then opens the short flow as a pushed route.
+    Future<void> pumpShort(
+      WidgetTester t, {
+      bool quiz = true,
+      bool canRecord = false,
+    }) async {
+      db = db_.StickDatabase.forTesting(NativeDatabase.memory());
+      addTearDown(db.close);
+      sink = _Sink();
+      c = StickController(
+        repo: StickRepository(db),
+        clock: () => DateTime(2026, 11, 20, 12),
+        reminders: sink,
+      );
+      finished = 0;
+      recorded = 0;
+      t.view.physicalSize = const Size(400, 860);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await t.runAsync(() async {
+        await c.open();
+        await c.createHabit(
+          name: 'Walk',
+          tiny: 'Walk 2 minutes',
+          why: '',
+          reminderMinutes: 7 * 60,
+          quizQuitDay: quiz ? QuitDayAnswer.day3 : null,
+          quizReason: quiz ? QuitReason.tired : null,
+        );
+      });
+      await t.pumpWidget(
+        StickScope(
+          controller: c,
+          child: MaterialApp(
+            theme: stickTheme(),
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (ctx) => SetupFlow(
+                        copyFrom: c.habits.first,
+                        onRecordFirstClip: canRecord
+                            ? () async => recorded++
+                            : null,
+                        onFinished: () {
+                          finished++;
+                          Navigator.of(ctx).pop();
+                        },
+                      ),
+                    ),
+                  ),
+                  child: const Text('open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await t.tap(find.text('open'));
+      await t.pumpAndSettle();
+    }
+
+    testWidgets('starts at the habit picker', (t) async {
+      await pumpShort(t);
+      expect(find.text('Built for the day you quit.'), findsNothing);
+      expect(find.text('Pick your habit'), findsOneWidget);
+    });
+
+    testWidgets('creates the habit with the copied answers', (t) async {
+      await pumpShort(t);
+      await tap(t, 'Read');
+      await tap(t, 'Continue'); // the edit sheet
+      await tap(t, 'Continue'); // why
+      expect(find.text('07:00'), findsOneWidget);
+      await tap(t, 'Continue');
+      await settle(t);
+      expect(find.text('Got it'), findsNothing); // no wall screen
+      expect(find.text('I promise I will'), findsOneWidget);
+      await tap(t, 'I promise');
+      await settle(t);
+      expect(c.habits, hasLength(2));
+      final h = c.habits.last;
+      expect(h.name, 'Read');
+      expect(h.quizQuitDay, QuitDayAnswer.day3);
+      expect(h.quizReason, QuitReason.tired);
+      expect(h.reminderMinutes, 7 * 60);
+      expect(finished, 1);
+    });
+
+    testWidgets('a quiz-less first habit leaves the answers empty', (t) async {
+      await pumpShort(t, quiz: false, canRecord: true);
+      await tap(t, 'Read');
+      await tap(t, 'Continue');
+      await tap(t, 'Continue');
+      await tap(t, 'Continue');
+      await settle(t);
+      expect(
+        find.text(
+          'Say it out loud. Future you will hear it on day '
+          '${firstQuitTarget(null)}.',
+        ),
+        findsOneWidget,
+      );
+      await tap(t, 'Skip recording');
+      await settle(t);
+      expect(c.habits.last.quizQuitDay, isNull);
+      expect(c.habits.last.quizReason, isNull);
+    });
+
+    testWidgets('system back on the first short step pops the route', (
+      t,
+    ) async {
+      await pumpShort(t);
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(find.byType(SetupFlow), findsNothing);
+      expect(c.habits, hasLength(1));
+    });
+
+    testWidgets('the back arrow on the first short step pops the route', (
+      t,
+    ) async {
+      await pumpShort(t);
+      await t.tap(find.byTooltip('Back'));
+      await t.pumpAndSettle();
+      expect(find.byType(SetupFlow), findsNothing);
+      expect(c.habits, hasLength(1));
+    });
+
+    testWidgets('back is blocked while saving', (t) async {
+      await pumpShort(t);
+      await tap(t, 'Read');
+      await tap(t, 'Continue');
+      await tap(t, 'Continue');
+      await tap(t, 'Continue');
+      await settle(t);
+      sink.hold = Completer<void>();
+      await t.tap(find.text('I promise'));
+      await t.pump();
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 60)),
+      );
+      await t.binding.handlePopRoute();
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.byType(SetupFlow), findsOneWidget);
+      expect(find.text('I promise I will'), findsOneWidget);
+      sink.hold!.complete();
+      await settle(t);
+      expect(c.habits, hasLength(2));
     });
   });
 }

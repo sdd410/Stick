@@ -45,3 +45,13 @@ Habit? nudgeHabit(List<Habit> habits, Map<int, HomeState> homes) {
   if (home == null || home.dayNumber >= nudgeBelowDay) return null;
   return newest;
 }
+
+/// The habit a short setup copies the quiz answers and reminder time from:
+/// the oldest one (lowest id), archived ones included.
+Habit? firstHabit(List<Habit> habits) {
+  Habit? first;
+  for (final h in habits) {
+    if (first == null || h.id < first.id) first = h;
+  }
+  return first;
+}

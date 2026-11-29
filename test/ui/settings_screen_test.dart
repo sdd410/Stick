@@ -8,6 +8,7 @@ import 'package:stick/controller/stick_controller.dart';
 import 'package:stick/controller/stick_scope.dart';
 import 'package:stick/data/database.dart' as db_;
 import 'package:stick/data/repository.dart';
+import 'package:stick/domain/onboarding.dart';
 import 'package:stick/domain/models.dart';
 import 'package:stick/services/clip_files.dart';
 import 'package:stick/theme.dart';
@@ -73,19 +74,24 @@ void main() {
     tmp.deleteSync(recursive: true);
   });
 
-  Future<void> seed(WidgetTester t, {bool withClip = false}) =>
-      t.runAsync(() async {
-        await c.createHabit(
-          name: 'Walk',
-          tiny: 'Shoes on',
-          why: 'Head',
-          reminderMinutes: 1140,
-        );
-        if (withClip) {
-          clipFile = File('${tmp.path}/a.m4a')..writeAsStringSync('x');
-          await c.addClip(ClipType.voice, clipFile.path, 3000);
-        }
-      });
+  Future<void> seed(
+    WidgetTester t, {
+    bool withClip = false,
+    bool quiz = false,
+  }) => t.runAsync(() async {
+    await c.createHabit(
+      name: 'Walk',
+      tiny: 'Shoes on',
+      why: 'Head',
+      reminderMinutes: 1140,
+      quizQuitDay: quiz ? QuitDayAnswer.day2 : null,
+      quizReason: quiz ? QuitReason.busy : null,
+    );
+    if (withClip) {
+      clipFile = File('${tmp.path}/a.m4a')..writeAsStringSync('x');
+      await c.addClip(ClipType.voice, clipFile.path, 3000);
+    }
+  });
 
   Future<void> pump(WidgetTester t, {String manufacturer = 'Google'}) async {
     final pro = ProService(store: FakePurchaseStore(), controller: c);
@@ -401,35 +407,37 @@ void main() {
       expect(log, ['home']);
     });
 
-    testWidgets('Add anyway runs setup and selects the new habit', (t) async {
+    testWidgets('Add anyway runs the short setup and selects the new habit', (
+      t,
+    ) async {
       usePro();
-      await seed(t);
+      await seed(t, quiz: true);
       await pump(t);
       await tapTile(t, 'Add a habit');
       await t.tap(find.text('Add anyway'));
       await t.pumpAndSettle();
       expect(find.byType(SetupFlow), findsOneWidget);
+      expect(find.text('Built for the day you quit.'), findsNothing);
       Future<void> tapText(String text) async {
         await t.tap(find.text(text).last);
         await t.pumpAndSettle();
       }
 
-      await tapText('Start');
-      await tapText('Skip');
-      await tapText('Skip');
       await tapText('Read');
       await tapText('Continue');
       await t.enterText(find.byType(TextField), 'Calm');
       await tapText('Continue');
       await tapText('Continue');
       await settleAsync(t);
-      await tapText('Got it');
       await tapText('I promise');
       await settleAsync(t);
       expect(find.byType(SetupFlow), findsNothing);
       expect(find.byType(SettingsScreen), findsOneWidget);
       expect(c.habits.map((h) => h.name), ['Walk', 'Read']);
       expect(c.snapshot!.habit.name, 'Read');
+      expect(c.snapshot!.habit.quizQuitDay, QuitDayAnswer.day2);
+      expect(c.snapshot!.habit.quizReason, QuitReason.busy);
+      expect(c.snapshot!.habit.reminderMinutes, 1140);
       expect(log, ['home']);
     });
 
@@ -459,16 +467,13 @@ void main() {
           await t.pumpAndSettle();
         }
 
-        await tapText('Start');
-        await tapText('Skip');
-        await tapText('Skip');
+        expect(find.text('Built for the day you quit.'), findsNothing);
         await tapText('Meditate');
         await tapText('Continue');
         await t.enterText(find.byType(TextField), 'Loose');
         await tapText('Continue');
         await tapText('Continue');
         await settleAsync(t);
-        await tapText('Got it');
         await tapText('I promise');
         await settleAsync(t);
       }
