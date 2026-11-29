@@ -82,95 +82,102 @@ class _VoiceCardState extends State<VoiceCard>
       child: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(24, 64, 24, 48),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                clipMeta(clip.recordedAt, clip.attempt),
-                key: const Key('voice-meta'),
-                style: dim.copyWith(letterSpacing: 1.2),
-              ),
-              const SizedBox(height: 8),
-              ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: width * 0.8),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    '${clip.dayNumber}',
-                    key: const Key('voice-number'),
-                    style: TextStyle(
-                      fontFamily: 'ArchivoBlack',
-                      fontSize: 180,
-                      height: 1.05,
-                      foreground: Paint()
-                        ..style = PaintingStyle.stroke
-                        ..strokeWidth = 3
-                        ..color = StickColors.lime,
+          // Shrinks as a whole on short screens (landscape, split screen,
+          // large system text) instead of overflowing.
+          child: Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    clipMeta(clip.recordedAt, clip.attempt),
+                    key: const Key('voice-meta'),
+                    style: dim.copyWith(letterSpacing: 1.2),
+                  ),
+                  const SizedBox(height: 8),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: width * 0.8),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        '${clip.dayNumber}',
+                        key: const Key('voice-number'),
+                        style: TextStyle(
+                          fontFamily: 'ArchivoBlack',
+                          fontSize: 180,
+                          height: 1.05,
+                          foreground: Paint()
+                            ..style = PaintingStyle.stroke
+                            ..strokeWidth = 3
+                            ..color = StickColors.lime,
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                dayLabel(clip.dayNumber),
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 4,
-                  color: Colors.white70,
-                ),
-              ),
-              const SizedBox(height: 48),
-              SizedBox(
-                key: const Key('voice-bars'),
-                height: 48,
-                child: AnimatedBuilder(
-                  animation: _bars,
-                  builder: (_, _) => Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      for (var i = 0; i < _heights.length; i++)
-                        Container(
-                          width: 5,
-                          height: _heights[i] * _scale(i),
-                          margin: const EdgeInsets.symmetric(horizontal: 2),
-                          decoration: BoxDecoration(
-                            color: StickColors.lime,
-                            borderRadius: BorderRadius.circular(3),
+                  const SizedBox(height: 4),
+                  Text(
+                    dayLabel(clip.dayNumber),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 4,
+                      color: Colors.white70,
+                    ),
+                  ),
+                  const SizedBox(height: 48),
+                  SizedBox(
+                    key: const Key('voice-bars'),
+                    height: 48,
+                    child: AnimatedBuilder(
+                      animation: _bars,
+                      builder: (_, _) => Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          for (var i = 0; i < _heights.length; i++)
+                            Container(
+                              width: 5,
+                              height: _heights[i] * _scale(i),
+                              margin: const EdgeInsets.symmetric(horizontal: 2),
+                              decoration: BoxDecoration(
+                                color: StickColors.lime,
+                                borderRadius: BorderRadius.circular(3),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 28),
+                  ValueListenableBuilder<ClipProgress>(
+                    valueListenable: widget.progress,
+                    builder: (_, p, _) => SizedBox(
+                      width: math.min(width * 0.6, 240),
+                      child: Column(
+                        children: [
+                          Text(
+                            '${clipTime(p.position)} / ${clipTime(p.duration)}',
+                            key: const Key('voice-time'),
+                            style: dim,
                           ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 28),
-              ValueListenableBuilder<ClipProgress>(
-                valueListenable: widget.progress,
-                builder: (_, p, _) => SizedBox(
-                  width: math.min(width * 0.6, 240),
-                  child: Column(
-                    children: [
-                      Text(
-                        '${clipTime(p.position)} / ${clipTime(p.duration)}',
-                        key: const Key('voice-time'),
-                        style: dim,
+                          const SizedBox(height: 8),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(2),
+                            child: LinearProgressIndicator(
+                              value: p.fraction,
+                              minHeight: 3,
+                              color: StickColors.lime,
+                              backgroundColor: Colors.white12,
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 8),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(2),
-                        child: LinearProgressIndicator(
-                          value: p.fraction,
-                          minHeight: 3,
-                          color: StickColors.lime,
-                          backgroundColor: Colors.white12,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
-                ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),

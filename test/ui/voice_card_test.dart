@@ -71,6 +71,24 @@ void main() {
     expect(find.text('DAY 120 YOU'), findsOneWidget);
   });
 
+  testWidgets('fits a landscape phone without overflow', (t) async {
+    t.view.physicalSize = const Size(640, 360);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await pump(t, voice(day: 120));
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('fits with large system text', (t) async {
+    t.view.physicalSize = const Size(360, 640);
+    t.view.devicePixelRatio = 1;
+    t.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(t.view.reset);
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    await pump(t, voice());
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('bars still when reduce motion is on', (t) async {
     await pump(
       t,
