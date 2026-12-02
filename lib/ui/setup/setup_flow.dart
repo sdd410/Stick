@@ -3,6 +3,7 @@ import 'package:flutter/cupertino.dart' as cupertino;
 import 'package:flutter/material.dart';
 
 import '../../controller/stick_scope.dart';
+import '../../domain/analytics_events.dart';
 import '../../domain/models.dart' show Habit;
 import '../../domain/onboarding.dart';
 import '../../theme.dart';
@@ -87,6 +88,7 @@ class _SetupFlowState extends State<SetupFlow> {
   /// Bumped when a chip sets the time, so the wheel jumps to it.
   int _wheelVersion = 0;
   bool _busy = false;
+  bool _started = false;
 
   @override
   void initState() {
@@ -100,6 +102,14 @@ class _SetupFlowState extends State<SetupFlow> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    _trackStep(_step);
+  }
+
+  @override
   void dispose() {
     _why.dispose();
     super.dispose();
@@ -108,7 +118,20 @@ class _SetupFlowState extends State<SetupFlow> {
   int get _at => _steps.indexOf(_step);
   double get _progress => _at / (_steps.length - 1);
 
-  void _go(_Step s) => setState(() => _step = s);
+  void _trackStep(_Step s) {
+    StickScope.of(context).track(
+      onboardingStep(
+        OnboardingStepName.values.byName(s.name),
+        shortFlow: widget.copyFrom != null,
+      ),
+    );
+  }
+
+  void _go(_Step s) {
+    setState(() => _step = s);
+    _trackStep(s);
+  }
+
   void _next() => _go(_steps[_at + 1]);
   void _back() {
     if (_busy || _at == 0) return;
@@ -134,6 +157,7 @@ class _SetupFlowState extends State<SetupFlow> {
     final controller = StickScope.of(context);
     setState(() => _busy = true);
     try {
+      final shortFlow = widget.copyFrom != null;
       final replacing = widget.replacing;
       if (replacing != null) {
         await controller.replaceHabit(
@@ -147,6 +171,7 @@ class _SetupFlowState extends State<SetupFlow> {
           templateId: habit.templateId,
           quizQuitDay: _quitDay,
           quizReason: _reason,
+          shortFlow: shortFlow,
         );
       } else {
         await controller.createHabit(
@@ -158,6 +183,7 @@ class _SetupFlowState extends State<SetupFlow> {
           templateId: habit.templateId,
           quizQuitDay: _quitDay,
           quizReason: _reason,
+          shortFlow: shortFlow,
         );
       }
       if (record) await widget.onRecordFirstClip?.call();

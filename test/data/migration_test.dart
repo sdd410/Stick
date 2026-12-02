@@ -8,6 +8,7 @@ import 'package:stick/domain/models.dart';
 
 import '../generated_migrations/schema.dart';
 import '../generated_migrations/schema_v1.dart' as v1;
+import '../generated_migrations/schema_v2.dart' as v2;
 
 /// Drift stores dates as unix seconds.
 int _secs(DateTime d) => d.millisecondsSinceEpoch ~/ 1000;
@@ -96,7 +97,7 @@ void main() {
 
   setUpAll(() => verifier = SchemaVerifier(GeneratedHelper()));
 
-  /// Seeds schema 1, upgrades to 2 (checked against the current schema) and
+  /// Seeds schema 1, upgrades to 3 (checked against the current schema) and
   /// returns a repository on the upgraded database.
   Future<StickRepository> upgraded({
     int openQuitTarget = 3,
@@ -109,7 +110,7 @@ void main() {
     await old.close();
     final db = StickDatabase.forTesting(schema.newConnection());
     addTearDown(db.close);
-    await verifier.migrateAndValidate(db, 2);
+    await verifier.migrateAndValidate(db, 3);
     return StickRepository(db);
   }
 
@@ -218,7 +219,7 @@ void main() {
     await old.close();
     final db = StickDatabase.forTesting(schema.newConnection());
     addTearDown(db.close);
-    await verifier.migrateAndValidate(db, 2);
+    await verifier.migrateAndValidate(db, 3);
     expect((await db.select(db.clips).get()).single.habitId, 0);
     final repo = StickRepository(db);
     expect(await repo.habits(), isEmpty);
@@ -298,7 +299,7 @@ void main() {
 
       final db = StickDatabase.forTesting(schema.newConnection());
       addTearDown(db.close);
-      await verifier.migrateAndValidate(db, 2);
+      await verifier.migrateAndValidate(db, 3);
       final s = (await StickRepository(db).load(1))!;
       expect(s.habit.lastWeeklyReplayDayNumber, 7);
       expect(s.currentCheckIns, hasLength(4));
@@ -330,13 +331,73 @@ void main() {
     expect(await db.isPre11(), isFalse);
   });
 
-  test('a fresh install creates schema 2 directly', () async {
+  test('a fresh install creates schema 3 directly', () async {
     final db = StickDatabase.forTesting(NativeDatabase.memory());
     addTearDown(db.close);
     final repo = StickRepository(db);
     expect(await repo.habits(), isEmpty);
     expect(await repo.flags(), defaultFlags);
-    expect(db.schemaVersion, 2);
+    expect(db.schemaVersion, 3);
+  });
+
+  test(
+    '2→3 adds shareUsage defaulting to true and keeps existing data',
+    () async {
+      final schema = await verifier.schemaAt(2);
+      final old = v2.DatabaseAtV2(schema.newConnection());
+      await old
+          .into(old.habits)
+          .insert(
+            v2.HabitsCompanion.insert(
+              id: const Value(1),
+              name: 'Walk',
+              why: 'Head clear',
+              reminderMinutes: 480,
+              createdAt: _secs(DateTime(2026, 11, 1, 9)),
+            ),
+          );
+      await old
+          .into(old.attempts)
+          .insert(
+            v2.AttemptsCompanion.insert(
+              habitId: 1,
+              number: 1,
+              startDay: '2026-11-01',
+              quitTarget: 3,
+            ),
+          );
+      await old
+          .into(old.flags)
+          .insert(
+            v2.FlagsCompanion.insert(
+              id: const Value(1),
+              homeStyle: const Value('road'),
+              tipsSeen: const Value(1),
+              selectedHabitId: const Value(1),
+            ),
+          );
+      await old.close();
+
+      final db = StickDatabase.forTesting(schema.newConnection());
+      addTearDown(db.close);
+      await verifier.migrateAndValidate(db, 3);
+      final repo = StickRepository(db);
+      final flags = await repo.flags();
+      expect(flags.shareUsage, isTrue);
+      expect(flags.homeStyle, HomeStyle.road);
+      expect(flags.tipsSeen, isTrue);
+      final s = await repo.load(1);
+      expect(s, isNotNull);
+      expect(s!.habit.name, 'Walk');
+    },
+  );
+
+  test('1→3 upgrades cleanly and defaults shareUsage to true', () async {
+    final repo = await upgraded();
+    final s = (await repo.load(1))!;
+    expect(s.flags.shareUsage, isTrue);
+    expect(s.flags.homeStyle, HomeStyle.road);
+    expect(s.habit.name, 'Walk');
   });
 
   test('a fresh install is not pre-marked as day-14 shown', () async {

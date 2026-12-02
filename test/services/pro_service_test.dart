@@ -4,10 +4,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:stick/controller/stick_controller.dart';
 import 'package:stick/data/database.dart' as db_;
 import 'package:stick/data/repository.dart';
+import 'package:stick/domain/analytics_events.dart';
 import 'package:stick/domain/entitlement.dart';
+import 'package:stick/services/analytics.dart';
 import 'package:stick/services/pro_service.dart';
 import 'package:stick/services/purchase_store.dart';
 
+import '../support/fake_analytics.dart';
 import '../support/fake_purchase_store.dart';
 
 class NoSink implements ReminderSink {
@@ -24,10 +27,14 @@ void main() {
   late FakePurchaseStore store;
   late ProService pro;
 
-  StickController controller({bool allPro = false}) => StickController(
+  StickController controller({
+    bool allPro = false,
+    Analytics analytics = const NoopAnalytics(),
+  }) => StickController(
     repo: StickRepository(db),
     clock: () => DateTime(2026, 11, 28, 12),
     reminders: NoSink(),
+    analytics: analytics,
     allPro: allPro,
   );
 
@@ -254,5 +261,43 @@ void main() {
     test('handles grouping in the yearly price', () {
       expect(monthlyEquivalent('Rp 1.299.000', 1299000), 'Rp 108250');
     });
+  });
+
+  group('analytics', () {
+    test(
+      'tracks purchased, canceled and error; pending sends nothing',
+      () async {
+        final analytics = FakeAnalytics();
+        final ctrl = controller(analytics: analytics);
+        await ctrl.open();
+        final s = FakePurchaseStore(owned: const OwnedPurchases());
+        final p = ProService(store: s, controller: ctrl);
+        addTearDown(p.dispose);
+
+        s.emit(ProPlan.yearly, PurchaseOutcome.pending);
+        await flush();
+        expect(analytics.events, isEmpty);
+
+        s.owned = const OwnedPurchases(subscription: ProPlan.yearly);
+        s.emit(ProPlan.yearly, PurchaseOutcome.purchased);
+        await flush();
+        await flush();
+
+        s.emit(ProPlan.monthly, PurchaseOutcome.canceled);
+        await flush();
+
+        s.emit(ProPlan.lifetime, PurchaseOutcome.error);
+        await flush();
+
+        expect(analytics.events, [
+          purchase(ProPlan.yearly, PurchaseResult.success),
+          purchase(ProPlan.monthly, PurchaseResult.cancelled),
+          purchase(ProPlan.lifetime, PurchaseResult.error),
+        ]);
+        for (final e in analytics.events) {
+          expect(propsAreSafe(e.props), isTrue, reason: '$e');
+        }
+      },
+    );
   });
 }

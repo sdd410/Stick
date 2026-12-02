@@ -102,6 +102,7 @@ class Flags extends Table {
       boolean().withDefault(const Constant(false))();
   TextColumn get proSource => textEnum<ProSource>().nullable()();
   DateTimeColumn get proCheckedAt => dateTime().nullable()();
+  BoolColumn get shareUsage => boolean().withDefault(const Constant(true))();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -119,7 +120,7 @@ class StickDatabase extends _$StickDatabase {
   final Future<void> Function()? debugUpgradeFault;
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   /// Every column schema 1 declares, per table.
   static const _schema1Columns = {
@@ -268,6 +269,7 @@ class StickDatabase extends _$StickDatabase {
           flags.freeSwitchUsed,
           flags.proSource,
           flags.proCheckedAt,
+          flags.shareUsage,
         ],
       ),
     );
@@ -323,6 +325,18 @@ class StickDatabase extends _$StickDatabase {
     }
   }
 
+  Future<void> _from2To3(Migrator m) => transaction(() => _from2To3Body(m));
+
+  Future<void> _from2To3Body(Migrator m) async {
+    final cols = await customSelect('PRAGMA table_info("flags")').get();
+    final hasShareUsage = cols.any(
+      (r) => r.read<String>('name') == 'share_usage',
+    );
+    if (!hasShareUsage) {
+      await m.addColumn(flags, flags.shareUsage);
+    }
+  }
+
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) => m.createAll(),
@@ -331,6 +345,13 @@ class StickDatabase extends _$StickDatabase {
     // wrote a step for.
     onUpgrade: (m, from, to) async {
       if (from == 1 && to == 2) return _from1To2(m);
+      if (from == 2 && to == 3) return _from2To3(m);
+      if (from == 1 && to == 3) {
+        return transaction(() async {
+          await _from1To2Body(m);
+          await _from2To3Body(m);
+        });
+      }
       throw UnsupportedError('No migration from schema version $from to $to');
     },
   );

@@ -2378,6 +2378,21 @@ class $FlagsTable extends Flags with TableInfo<$FlagsTable, Flag> {
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _shareUsageMeta = const VerificationMeta(
+    'shareUsage',
+  );
+  @override
+  late final GeneratedColumn<bool> shareUsage = GeneratedColumn<bool>(
+    'share_usage',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("share_usage" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -2389,6 +2404,7 @@ class $FlagsTable extends Flags with TableInfo<$FlagsTable, Flag> {
     freeSwitchUsed,
     proSource,
     proCheckedAt,
+    shareUsage,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -2447,6 +2463,12 @@ class $FlagsTable extends Flags with TableInfo<$FlagsTable, Flag> {
         ),
       );
     }
+    if (data.containsKey('share_usage')) {
+      context.handle(
+        _shareUsageMeta,
+        shareUsage.isAcceptableOrUnknown(data['share_usage']!, _shareUsageMeta),
+      );
+    }
     return context;
   }
 
@@ -2498,6 +2520,10 @@ class $FlagsTable extends Flags with TableInfo<$FlagsTable, Flag> {
         DriftSqlType.dateTime,
         data['${effectivePrefix}pro_checked_at'],
       ),
+      shareUsage: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}share_usage'],
+      )!,
     );
   }
 
@@ -2526,6 +2552,7 @@ class Flag extends DataClass implements Insertable<Flag> {
   final bool freeSwitchUsed;
   final ProSource? proSource;
   final DateTime? proCheckedAt;
+  final bool shareUsage;
   const Flag({
     required this.id,
     required this.homeStyle,
@@ -2536,6 +2563,7 @@ class Flag extends DataClass implements Insertable<Flag> {
     required this.freeSwitchUsed,
     this.proSource,
     this.proCheckedAt,
+    required this.shareUsage,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2567,6 +2595,7 @@ class Flag extends DataClass implements Insertable<Flag> {
     if (!nullToAbsent || proCheckedAt != null) {
       map['pro_checked_at'] = Variable<DateTime>(proCheckedAt);
     }
+    map['share_usage'] = Variable<bool>(shareUsage);
     return map;
   }
 
@@ -2589,6 +2618,7 @@ class Flag extends DataClass implements Insertable<Flag> {
       proCheckedAt: proCheckedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(proCheckedAt),
+      shareUsage: Value(shareUsage),
     );
   }
 
@@ -2613,6 +2643,7 @@ class Flag extends DataClass implements Insertable<Flag> {
         serializer.fromJson<String?>(json['proSource']),
       ),
       proCheckedAt: serializer.fromJson<DateTime?>(json['proCheckedAt']),
+      shareUsage: serializer.fromJson<bool>(json['shareUsage']),
     );
   }
   @override
@@ -2634,6 +2665,7 @@ class Flag extends DataClass implements Insertable<Flag> {
         $FlagsTable.$converterproSourcen.toJson(proSource),
       ),
       'proCheckedAt': serializer.toJson<DateTime?>(proCheckedAt),
+      'shareUsage': serializer.toJson<bool>(shareUsage),
     };
   }
 
@@ -2647,6 +2679,7 @@ class Flag extends DataClass implements Insertable<Flag> {
     bool? freeSwitchUsed,
     Value<ProSource?> proSource = const Value.absent(),
     Value<DateTime?> proCheckedAt = const Value.absent(),
+    bool? shareUsage,
   }) => Flag(
     id: id ?? this.id,
     homeStyle: homeStyle ?? this.homeStyle,
@@ -2659,6 +2692,7 @@ class Flag extends DataClass implements Insertable<Flag> {
     freeSwitchUsed: freeSwitchUsed ?? this.freeSwitchUsed,
     proSource: proSource.present ? proSource.value : this.proSource,
     proCheckedAt: proCheckedAt.present ? proCheckedAt.value : this.proCheckedAt,
+    shareUsage: shareUsage ?? this.shareUsage,
   );
   Flag copyWithCompanion(FlagsCompanion data) {
     return Flag(
@@ -2681,6 +2715,9 @@ class Flag extends DataClass implements Insertable<Flag> {
       proCheckedAt: data.proCheckedAt.present
           ? data.proCheckedAt.value
           : this.proCheckedAt,
+      shareUsage: data.shareUsage.present
+          ? data.shareUsage.value
+          : this.shareUsage,
     );
   }
 
@@ -2695,7 +2732,8 @@ class Flag extends DataClass implements Insertable<Flag> {
           ..write('freeHabitId: $freeHabitId, ')
           ..write('freeSwitchUsed: $freeSwitchUsed, ')
           ..write('proSource: $proSource, ')
-          ..write('proCheckedAt: $proCheckedAt')
+          ..write('proCheckedAt: $proCheckedAt, ')
+          ..write('shareUsage: $shareUsage')
           ..write(')'))
         .toString();
   }
@@ -2711,6 +2749,7 @@ class Flag extends DataClass implements Insertable<Flag> {
     freeSwitchUsed,
     proSource,
     proCheckedAt,
+    shareUsage,
   );
   @override
   bool operator ==(Object other) =>
@@ -2724,7 +2763,8 @@ class Flag extends DataClass implements Insertable<Flag> {
           other.freeHabitId == this.freeHabitId &&
           other.freeSwitchUsed == this.freeSwitchUsed &&
           other.proSource == this.proSource &&
-          other.proCheckedAt == this.proCheckedAt);
+          other.proCheckedAt == this.proCheckedAt &&
+          other.shareUsage == this.shareUsage);
 }
 
 class FlagsCompanion extends UpdateCompanion<Flag> {
@@ -2737,6 +2777,7 @@ class FlagsCompanion extends UpdateCompanion<Flag> {
   final Value<bool> freeSwitchUsed;
   final Value<ProSource?> proSource;
   final Value<DateTime?> proCheckedAt;
+  final Value<bool> shareUsage;
   const FlagsCompanion({
     this.id = const Value.absent(),
     this.homeStyle = const Value.absent(),
@@ -2747,6 +2788,7 @@ class FlagsCompanion extends UpdateCompanion<Flag> {
     this.freeSwitchUsed = const Value.absent(),
     this.proSource = const Value.absent(),
     this.proCheckedAt = const Value.absent(),
+    this.shareUsage = const Value.absent(),
   });
   FlagsCompanion.insert({
     this.id = const Value.absent(),
@@ -2758,6 +2800,7 @@ class FlagsCompanion extends UpdateCompanion<Flag> {
     this.freeSwitchUsed = const Value.absent(),
     this.proSource = const Value.absent(),
     this.proCheckedAt = const Value.absent(),
+    this.shareUsage = const Value.absent(),
   });
   static Insertable<Flag> custom({
     Expression<int>? id,
@@ -2769,6 +2812,7 @@ class FlagsCompanion extends UpdateCompanion<Flag> {
     Expression<bool>? freeSwitchUsed,
     Expression<String>? proSource,
     Expression<DateTime>? proCheckedAt,
+    Expression<bool>? shareUsage,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -2780,6 +2824,7 @@ class FlagsCompanion extends UpdateCompanion<Flag> {
       if (freeSwitchUsed != null) 'free_switch_used': freeSwitchUsed,
       if (proSource != null) 'pro_source': proSource,
       if (proCheckedAt != null) 'pro_checked_at': proCheckedAt,
+      if (shareUsage != null) 'share_usage': shareUsage,
     });
   }
 
@@ -2793,6 +2838,7 @@ class FlagsCompanion extends UpdateCompanion<Flag> {
     Value<bool>? freeSwitchUsed,
     Value<ProSource?>? proSource,
     Value<DateTime?>? proCheckedAt,
+    Value<bool>? shareUsage,
   }) {
     return FlagsCompanion(
       id: id ?? this.id,
@@ -2804,6 +2850,7 @@ class FlagsCompanion extends UpdateCompanion<Flag> {
       freeSwitchUsed: freeSwitchUsed ?? this.freeSwitchUsed,
       proSource: proSource ?? this.proSource,
       proCheckedAt: proCheckedAt ?? this.proCheckedAt,
+      shareUsage: shareUsage ?? this.shareUsage,
     );
   }
 
@@ -2843,6 +2890,9 @@ class FlagsCompanion extends UpdateCompanion<Flag> {
     if (proCheckedAt.present) {
       map['pro_checked_at'] = Variable<DateTime>(proCheckedAt.value);
     }
+    if (shareUsage.present) {
+      map['share_usage'] = Variable<bool>(shareUsage.value);
+    }
     return map;
   }
 
@@ -2857,7 +2907,8 @@ class FlagsCompanion extends UpdateCompanion<Flag> {
           ..write('freeHabitId: $freeHabitId, ')
           ..write('freeSwitchUsed: $freeSwitchUsed, ')
           ..write('proSource: $proSource, ')
-          ..write('proCheckedAt: $proCheckedAt')
+          ..write('proCheckedAt: $proCheckedAt, ')
+          ..write('shareUsage: $shareUsage')
           ..write(')'))
         .toString();
   }
@@ -4013,6 +4064,7 @@ typedef $$FlagsTableCreateCompanionBuilder = FlagsCompanion Function({
   Value<bool> freeSwitchUsed,
   Value<ProSource?> proSource,
   Value<DateTime?> proCheckedAt,
+  Value<bool> shareUsage,
 });
 typedef $$FlagsTableUpdateCompanionBuilder = FlagsCompanion Function({
   Value<int> id,
@@ -4024,6 +4076,7 @@ typedef $$FlagsTableUpdateCompanionBuilder = FlagsCompanion Function({
   Value<bool> freeSwitchUsed,
   Value<ProSource?> proSource,
   Value<DateTime?> proCheckedAt,
+  Value<bool> shareUsage,
 });
 
 class $$FlagsTableFilterComposer
@@ -4082,6 +4135,11 @@ class $$FlagsTableFilterComposer
     column: $table.proCheckedAt,
     builder: (column) => ColumnFilters(column),
   );
+
+  ColumnFilters<bool> get shareUsage => $composableBuilder(
+    column: $table.shareUsage,
+    builder: (column) => ColumnFilters(column),
+  );
 }
 
 class $$FlagsTableOrderingComposer
@@ -4137,6 +4195,11 @@ class $$FlagsTableOrderingComposer
     column: $table.proCheckedAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get shareUsage => $composableBuilder(
+    column: $table.shareUsage,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$FlagsTableAnnotationComposer
@@ -4185,6 +4248,11 @@ class $$FlagsTableAnnotationComposer
     column: $table.proCheckedAt,
     builder: (column) => column,
   );
+
+  GeneratedColumn<bool> get shareUsage => $composableBuilder(
+    column: $table.shareUsage,
+    builder: (column) => column,
+  );
 }
 
 class $$FlagsTableTableManager
@@ -4224,6 +4292,7 @@ class $$FlagsTableTableManager
                 Value<bool> freeSwitchUsed = const Value.absent(),
                 Value<ProSource?> proSource = const Value.absent(),
                 Value<DateTime?> proCheckedAt = const Value.absent(),
+                Value<bool> shareUsage = const Value.absent(),
               }) => FlagsCompanion(
                 id: id,
                 homeStyle: homeStyle,
@@ -4234,6 +4303,7 @@ class $$FlagsTableTableManager
                 freeSwitchUsed: freeSwitchUsed,
                 proSource: proSource,
                 proCheckedAt: proCheckedAt,
+                shareUsage: shareUsage,
               ),
           createCompanionCallback:
               ({
@@ -4246,6 +4316,7 @@ class $$FlagsTableTableManager
                 Value<bool> freeSwitchUsed = const Value.absent(),
                 Value<ProSource?> proSource = const Value.absent(),
                 Value<DateTime?> proCheckedAt = const Value.absent(),
+                Value<bool> shareUsage = const Value.absent(),
               }) => FlagsCompanion.insert(
                 id: id,
                 homeStyle: homeStyle,
@@ -4256,6 +4327,7 @@ class $$FlagsTableTableManager
                 freeSwitchUsed: freeSwitchUsed,
                 proSource: proSource,
                 proCheckedAt: proCheckedAt,
+                shareUsage: shareUsage,
               ),
           withReferenceMapper: (p0) => p0
               .map(

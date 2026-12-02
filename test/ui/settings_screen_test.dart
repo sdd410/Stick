@@ -8,6 +8,7 @@ import 'package:stick/controller/stick_controller.dart';
 import 'package:stick/controller/stick_scope.dart';
 import 'package:stick/data/database.dart' as db_;
 import 'package:stick/data/repository.dart';
+import 'package:stick/domain/analytics_events.dart';
 import 'package:stick/domain/onboarding.dart';
 import 'package:stick/domain/models.dart';
 import 'package:stick/services/clip_files.dart';
@@ -23,6 +24,7 @@ import 'package:stick/ui/pro/pro_screen.dart';
 import 'package:stick/ui/settings/settings_screen.dart';
 import 'package:stick/ui/setup/setup_flow.dart';
 
+import '../support/fake_analytics.dart';
 import '../support/fake_purchase_store.dart';
 
 /// Deletes synchronously: real file IO never completes inside the widget
@@ -335,6 +337,8 @@ void main() {
     await t.scrollUntilVisible(find.text('Talk to the developer'), 200);
     expect(find.text('💡 Suggest a feature'), findsOneWidget);
     await t.scrollUntilVisible(find.text('📸 Instagram @th3_on3guy'), 100);
+    await t.ensureVisible(find.text('📸 Instagram @th3_on3guy'));
+    await t.pump();
     await t.tap(find.text('📸 Instagram @th3_on3guy'));
     await t.pump();
     expect(log, ['link https://www.instagram.com/th3_on3guy/']);
@@ -691,5 +695,53 @@ void main() {
       expect(find.text('Archive Read?'), findsNothing);
       expect(c.homes.keys, [1, 2]);
     });
+  });
+
+  testWidgets('Share anonymous usage switch starts on and toggles shareUsage', (
+    t,
+  ) async {
+    final analytics = FakeAnalytics();
+    c = StickController(
+      repo: StickRepository(db),
+      clock: () => now,
+      reminders: sink,
+      clipFiles: SyncDeleteFiles(tmp),
+      analytics: analytics,
+    );
+    await t.runAsync(c.open);
+    await seed(t);
+    await pump(t);
+
+    final title = find.text('Share anonymous usage');
+    await t.scrollUntilVisible(title, 200);
+    expect(title, findsOneWidget);
+    expect(
+      find.text(
+        "Counts like 'checked in on day 3'. Never your habit, notes or clips.",
+      ),
+      findsOneWidget,
+    );
+    final tileFinder = find.ancestor(
+      of: title,
+      matching: find.byType(SwitchListTile),
+    );
+    await t.ensureVisible(tileFinder);
+    await t.pump();
+    expect(t.widget<SwitchListTile>(tileFinder).value, isTrue);
+    expect(c.shareUsage, isTrue);
+
+    await t.tap(tileFinder);
+    await settle(t);
+    expect(c.shareUsage, isFalse);
+    expect(analytics.enabled, isFalse);
+    expect(t.widget<SwitchListTile>(tileFinder).value, isFalse);
+
+    await t.tap(tileFinder);
+    await settle(t);
+    expect(c.shareUsage, isTrue);
+    expect(analytics.enabled, isTrue);
+    for (final e in analytics.events) {
+      expect(propsAreSafe(e.props), isTrue, reason: '$e');
+    }
   });
 }

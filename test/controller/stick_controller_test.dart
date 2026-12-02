@@ -7,10 +7,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:stick/controller/stick_controller.dart';
 import 'package:stick/data/database.dart' as db_;
 import 'package:stick/data/repository.dart';
+import 'package:stick/domain/analytics_events.dart';
 import 'package:stick/domain/entitlement.dart';
 import 'package:stick/domain/models.dart';
 import 'package:stick/domain/onboarding.dart';
 import 'package:stick/services/clip_files.dart';
+import 'package:stick/services/widget_bridge.dart';
+
+import '../support/fake_analytics.dart';
 
 class CountingSink implements ReminderSink {
   int reschedules = 0;
@@ -826,4 +830,514 @@ void main() {
     final id = c.snapshot!.habit.id;
     expect((await repo.load(id))!.habit.dayFourteenShown, true);
   });
+
+  test('setShareUsage persists across reopen', () async {
+    await c.open();
+    await setup();
+    expect(c.shareUsage, isTrue);
+    await c.setShareUsage(false);
+    expect(c.shareUsage, isFalse);
+
+    final c2 = StickController(
+      repo: repo,
+      clock: () => now,
+      reminders: sink,
+      allPro: true,
+    );
+    await c2.open();
+    expect(c2.shareUsage, isFalse);
+  });
+
+  group('analytics', () {
+    test(
+      'stored shareUsage=false does not set up PostHog or send anything',
+      () async {
+        await repo.setFlags(
+          const Flags(homeStyle: HomeStyle.bigNumber, shareUsage: false),
+        );
+        final fake = FakeAnalytics();
+        final ac = StickController(
+          repo: repo,
+          clock: () => now,
+          reminders: sink,
+          analytics: fake,
+          allPro: true,
+        );
+        await ac.open();
+        expect(fake.setUpCount, 0);
+        expect(fake.enabled, anyOf(isFalse, isNull));
+
+        await ac.createHabit(name: 'Walk', why: 'x', reminderMinutes: 1140);
+        await ac.checkIn();
+        await ac.setHomeStyle(HomeStyle.road);
+        expect(fake.events, isEmpty);
+        expect(fake.superProps, isEmpty);
+      },
+    );
+
+    test(
+      'stored shareUsage=true starts analytics once across repeated opens',
+      () async {
+        final fake = FakeAnalytics();
+        final ac = StickController(
+          repo: repo,
+          clock: () => now,
+          reminders: sink,
+          analytics: fake,
+          allPro: true,
+        );
+        await ac.open();
+        expect(fake.setUpCount, 1);
+        expect(fake.enabled, isTrue);
+
+        await ac.open();
+        expect(fake.setUpCount, 1);
+      },
+    );
+
+    test(
+      'setShareUsage toggles analytics and only tracks turning on',
+      () async {
+        final fake = FakeAnalytics();
+        final ac = StickController(
+          repo: repo,
+          clock: () => now,
+          reminders: sink,
+          analytics: fake,
+          allPro: true,
+        );
+        await ac.open();
+        await ac.createHabit(name: 'Walk', why: 'x', reminderMinutes: 1140);
+        fake.events.clear();
+
+        await ac.setShareUsage(false);
+        expect(fake.enabled, isFalse);
+        expect(fake.events, isEmpty);
+
+        await ac.setShareUsage(true);
+        expect(fake.enabled, isTrue);
+        expect(fake.events.last, settingChanged(SettingName.shareUsage, true));
+      },
+    );
+
+    test('open sets expected super props', () async {
+      final fake = FakeAnalytics();
+      final ac = StickController(
+        repo: repo,
+        clock: () => now,
+        reminders: sink,
+        analytics: fake,
+        appVersion: '1.2.3',
+        allPro: true,
+      );
+      await ac.open();
+      expect(fake.superProps.keys.toSet(), {
+        'app_version',
+        'is_pro',
+        'habit_count',
+        'home_style',
+        'check_in_mode',
+        'widget_kinds',
+      });
+      expect(fake.superProps['app_version'], '1.2.3');
+      expect(fake.superProps['is_pro'], isTrue);
+      expect(fake.superProps['habit_count'], 0);
+      expect(fake.superProps['home_style'], 'bigNumber');
+      expect(fake.superProps['check_in_mode'], 'slide');
+      expect(fake.superProps['widget_kinds'], isEmpty);
+    });
+
+    test('a throwing analytics track does not fail the operation', () async {
+      await repo.setFlags(
+        const Flags(homeStyle: HomeStyle.bigNumber, shareUsage: false),
+      );
+      final fake = FakeAnalytics(throwOnTrack: true);
+      final ac = StickController(
+        repo: repo,
+        clock: () => now,
+        reminders: sink,
+        analytics: fake,
+        allPro: true,
+      );
+      await ac.open();
+      await ac.createHabit(name: 'Walk', why: 'x', reminderMinutes: 1140);
+      await ac.setShareUsage(true);
+      expect(ac.shareUsage, isTrue);
+      expect(fake.enabled, isTrue);
+    });
+
+    test(
+      'widget_kinds are sorted from WidgetSink and cached for refresh',
+      () async {
+        final fake = FakeAnalytics();
+        final ac = StickController(
+          repo: repo,
+          clock: () => now,
+          reminders: sink,
+          widgets: const _KindsWidgetSink(['week', 'compact']),
+          analytics: fake,
+          allPro: true,
+        );
+        await ac.open();
+        expect(fake.superProps['widget_kinds'], ['compact', 'week']);
+        await ac.createHabit(name: 'Walk', why: 'x', reminderMinutes: 1140);
+        expect(fake.superProps['widget_kinds'], ['compact', 'week']);
+        expect(fake.superProps['habit_count'], 1);
+      },
+    );
+
+    test('public track respects shareUsage', () async {
+      await repo.setFlags(
+        const Flags(homeStyle: HomeStyle.bigNumber, shareUsage: false),
+      );
+      final fake = FakeAnalytics();
+      final ac = StickController(
+        repo: repo,
+        clock: () => now,
+        reminders: sink,
+        analytics: fake,
+        allPro: true,
+      );
+      await ac.open();
+      ac.track(timerUsed(completed: true));
+      expect(fake.events, isEmpty);
+
+      await ac.setShareUsage(true);
+      ac.track(timerUsed(completed: true));
+      expect(fake.events.last, timerUsed(completed: true));
+    });
+
+    void expectSafeEvents(FakeAnalytics fake) {
+      for (final e in fake.events) {
+        expect(propsAreSafe(e.props), isTrue, reason: 'Unsafe event: $e');
+      }
+    }
+
+    StickController makeAc(FakeAnalytics fake, {ClipFiles? clipFiles}) =>
+        StickController(
+          repo: repo,
+          clock: () => now,
+          reminders: sink,
+          clipFiles: clipFiles,
+          analytics: fake,
+          allPro: true,
+        );
+
+    test(
+      'createHabit and replaceHabit track habit_created without user text',
+      () async {
+        final fake = FakeAnalytics();
+        final ac = makeAc(fake);
+        await ac.open();
+
+        await ac.createHabit(
+          name: 'Walk outside',
+          why: 'Fresh air',
+          reminderMinutes: 480,
+          templateId: 'walk',
+          quizQuitDay: QuitDayAnswer.day3,
+        );
+        expect(fake.events, [
+          habitCreated(
+            templateId: 'walk',
+            quizQuitDay: QuitDayAnswer.day3,
+            reminderMinutes: 480,
+            shortFlow: false,
+          ),
+        ]);
+        expect(fake.events.single.props, {
+          'template': 'walk',
+          'quiz_quit_day': 'day3',
+          'reminder_hour': 8,
+          'short_flow': false,
+        });
+
+        fake.events.clear();
+        await ac.createHabit(
+          name: 'Go to the gym',
+          why: 'Stronger',
+          reminderMinutes: 1140,
+          templateId: null,
+        );
+        expect(fake.events, hasLength(1));
+        expect(fake.events.single.props['template'], 'custom');
+        for (final v in fake.events.single.props.values) {
+          expect(v.toString(), isNot(contains('Go to the gym')));
+        }
+
+        final id = ac.selectedHabitId!;
+        fake.events.clear();
+        await ac.replaceHabit(
+          id,
+          keepClips: false,
+          name: 'Read',
+          why: 'Calm',
+          reminderMinutes: 600,
+          templateId: 'read',
+          shortFlow: true,
+        );
+        expect(fake.events, [
+          habitCreated(
+            templateId: 'read',
+            reminderMinutes: 600,
+            shortFlow: true,
+          ),
+        ]);
+        expectSafeEvents(fake);
+      },
+    );
+
+    test(
+      'checkIn tracks checked_in and rescue_action when in rescue',
+      () async {
+        final fake = FakeAnalytics();
+        final ac = makeAc(fake);
+        await ac.open();
+        await ac.createHabit(name: 'Walk', why: 'x', reminderMinutes: 1140);
+        await ac.checkIn(); // day 1
+
+        now = DateTime(2026, 11, 21, 12);
+        await ac.open();
+        fake.events.clear();
+        await ac.checkIn(); // day 2, attempt 1, no rescue
+        expect(fake.events, [checkedIn(day: 2, attempt: 1)]);
+
+        // Day 3 hits default quitTarget=3 -> RescueReason.quitDay.
+        now = DateTime(2026, 11, 22, 12);
+        await ac.open();
+        expect(ac.home!.rescue, RescueReason.quitDay);
+        fake.events.clear();
+        await ac.checkIn();
+        expect(fake.events, [
+          checkedIn(day: 3, attempt: 1),
+          rescueAction(RescueActionKind.checkIn, day: 3),
+        ]);
+        expectSafeEvents(fake);
+      },
+    );
+
+    test('pickBackUp and resetAttempt track rescue_action', () async {
+      final fake = FakeAnalytics();
+      final ac = makeAc(fake);
+      await ac.open();
+      await ac.createHabit(name: 'Walk', why: 'x', reminderMinutes: 1140);
+      await ac.checkIn(); // day 1
+
+      now = DateTime(2026, 11, 23, 12); // missed 2 days -> paused on day 2
+      await ac.open();
+      final dayBefore = ac.home!.dayNumber;
+      fake.events.clear();
+      await ac.pickBackUp();
+      expect(fake.events, [
+        rescueAction(RescueActionKind.pickBackUp, day: dayBefore),
+      ]);
+
+      fake.events.clear();
+      await ac.resetAttempt();
+      expect(fake.events, [
+        rescueAction(RescueActionKind.reset, day: dayBefore),
+      ]);
+      expectSafeEvents(fake);
+    });
+
+    test('freshStart tracks fresh_start with day reached', () async {
+      final fake = FakeAnalytics();
+      final ac = makeAc(fake);
+      await ac.open();
+      await ac.createHabit(name: 'Walk', why: 'x', reminderMinutes: 1140);
+      await ac.checkIn(); // day 1 -> now dayNumber is 2
+      final dayReached = ac.home!.dayNumber;
+      fake.events.clear();
+
+      await ac.freshStart(keepClips: true);
+      expect(fake.events, [
+        freshStart(keepClips: true, dayReached: dayReached),
+      ]);
+      expectSafeEvents(fake);
+    });
+
+    test('addClip tracks clip_recorded after saving', () async {
+      final tmp = Directory.systemTemp.createTempSync('ctrlclips_analytics');
+      addTearDown(() => tmp.deleteSync(recursive: true));
+      final files = ClipFiles(tmp);
+      final fake = FakeAnalytics();
+      final ac = makeAc(fake, clipFiles: files);
+      await ac.open();
+      await ac.createHabit(name: 'Walk', why: 'x', reminderMinutes: 1140);
+      final path = files.newPath(ClipType.voice, now);
+      File(path).writeAsBytesSync([1, 2, 3]);
+      fake.events.clear();
+
+      await ac.addClip(ClipType.voice, path, 4600);
+      expect(fake.events, [clipRecorded(ClipType.voice, durationMs: 4600)]);
+      expect(fake.events.single.props, {'type': 'voice', 'duration_s': 5});
+      expectSafeEvents(fake);
+    });
+
+    test('open tracks quit_day_learned when recording first miss', () async {
+      final fake = FakeAnalytics();
+      final ac = makeAc(fake);
+      await ac.open();
+      await ac.createHabit(name: 'Walk', why: 'x', reminderMinutes: 1140);
+      await ac.checkIn(); // day 1 done -> next is day 2
+
+      now = DateTime(2026, 11, 24, 12); // paused -> records first miss day 2
+      fake.events.clear();
+      await ac.open();
+      expect(fake.events, contains(quitDayLearned(2)));
+      expectSafeEvents(fake);
+    });
+
+    test(
+      'open tracks rescue_shown once per habit per day in afterMiss rescue',
+      () async {
+        final fake = FakeAnalytics();
+        final ac = makeAc(fake);
+        await ac.open();
+        await ac.createHabit(name: 'Walk', why: 'x', reminderMinutes: 1140);
+        await ac.checkIn(); // day 1
+
+        now = DateTime(2026, 11, 23, 12); // paused
+        await ac.open();
+        await ac.pickBackUp(); // now RescueReason.afterMiss on 2026-11-23
+        expect(ac.home!.rescue, RescueReason.afterMiss);
+
+        final ac2 = makeAc(fake);
+        fake.events.clear();
+        await ac2.open();
+        await ac2.open();
+        final shown = fake.events
+            .where((e) => e.name == 'rescue_shown')
+            .toList();
+        expect(shown, [
+          rescueShown(RescueReason.afterMiss, day: 2, attempt: 1),
+        ]);
+
+        // Two days later without a check-in -> paused -> new day key sends another.
+        now = DateTime(2026, 11, 25, 12);
+        fake.events.clear();
+        await ac2.open();
+        expect(fake.events.where((e) => e.name == 'rescue_shown'), [
+          rescueShown(RescueReason.paused, day: 2, attempt: 1),
+        ]);
+        expectSafeEvents(fake);
+      },
+    );
+
+    test('markWallSeen and markDayFourteenSeen track milestones', () async {
+      final fake = FakeAnalytics();
+      final ac = makeAc(fake);
+      await ac.open();
+      await ac.createHabit(name: 'Walk', why: 'x', reminderMinutes: 1140);
+      fake.events.clear();
+
+      await ac.markWallSeen();
+      await ac.markDayFourteenSeen();
+      expect(fake.events, [wallPassed(3), dayFourteenReached(1)]);
+      expectSafeEvents(fake);
+    });
+
+    test('setHomeStyle, setCheckInMode, and updateHabit track setting_changed only on change', () async {
+      final fake = FakeAnalytics();
+      final ac = makeAc(fake);
+      await ac.open();
+      await ac.createHabit(name: 'Walk', why: 'x', reminderMinutes: 1140);
+      fake.events.clear();
+
+      await ac.setHomeStyle(HomeStyle.road);
+      await ac.setHomeStyle(HomeStyle.road);
+      expect(fake.events, [
+        settingChanged(SettingName.homeStyle, HomeStyle.road),
+      ]);
+
+      fake.events.clear();
+      await ac.setCheckInMode(CheckInMode.tap);
+      await ac.setCheckInMode(CheckInMode.tap);
+      expect(fake.events, [
+        settingChanged(SettingName.checkInMode, CheckInMode.tap),
+      ]);
+
+      fake.events.clear();
+      await ac.updateHabit(name: 'Walk', why: 'x', reminderMinutes: 480);
+      await ac.updateHabit(name: 'Walk more', why: 'y', reminderMinutes: 480);
+      expect(fake.events, [settingChanged(SettingName.reminderTime, 8)]);
+      expectSafeEvents(fake);
+    });
+
+    test(
+      'requestNotificationPermission tracks notification_permission',
+      () async {
+        final fake = FakeAnalytics();
+        final ac = makeAc(fake);
+        await ac.open();
+        sink.permission = true;
+        expect(await ac.requestNotificationPermission(), isTrue);
+        expect(fake.events, [notificationPermission(granted: true)]);
+
+        fake.events.clear();
+        sink.permission = false;
+        expect(await ac.requestNotificationPermission(), isFalse);
+        expect(fake.events, [notificationPermission(granted: false)]);
+        expectSafeEvents(fake);
+      },
+    );
+
+    test('shareUsage=false suppresses all habit and setting events', () async {
+      await repo.setFlags(
+        const Flags(homeStyle: HomeStyle.bigNumber, shareUsage: false),
+      );
+      final tmp = Directory.systemTemp.createTempSync('ctrlclips_off');
+      addTearDown(() => tmp.deleteSync(recursive: true));
+      final files = ClipFiles(tmp);
+      final fake = FakeAnalytics();
+      final ac = makeAc(fake, clipFiles: files);
+      await ac.open();
+      await ac.requestNotificationPermission();
+      await ac.createHabit(
+        name: 'Walk',
+        why: 'x',
+        reminderMinutes: 480,
+        templateId: 'walk',
+      );
+      await ac.checkIn();
+      now = DateTime(2026, 11, 21, 12);
+      await ac.open();
+      await ac.checkIn();
+      now = DateTime(2026, 11, 24, 12);
+      await ac.open(); // firstMiss + rescue
+      await ac.pickBackUp();
+      await ac.resetAttempt();
+      final path = files.newPath(ClipType.voice, now);
+      File(path).writeAsBytesSync([1]);
+      await ac.addClip(ClipType.voice, path, 4600);
+      await ac.markWallSeen();
+      await ac.markDayFourteenSeen();
+      await ac.setHomeStyle(HomeStyle.road);
+      await ac.setCheckInMode(CheckInMode.tap);
+      await ac.updateHabit(name: 'Walk', why: 'y', reminderMinutes: 600);
+      await ac.freshStart(keepClips: false);
+      expect(fake.events, isEmpty);
+    });
+
+    test(
+      'FakeAnalytics(throwOnTrack: true) lets checkIn complete and persist',
+      () async {
+        final fake = FakeAnalytics(throwOnTrack: true);
+        final ac = makeAc(fake);
+        await ac.open();
+        await ac.createHabit(name: 'Walk', why: 'x', reminderMinutes: 1140);
+        await ac.checkIn();
+        expect(ac.home!.checkedInToday, isTrue);
+        expect(ac.snapshot!.currentCheckIns, hasLength(1));
+      },
+    );
+  });
+}
+
+class _KindsWidgetSink extends NoopWidgetSink {
+  const _KindsWidgetSink(this.kinds);
+  final List<String> kinds;
+
+  @override
+  Future<List<String>> installedKinds() async => kinds;
 }

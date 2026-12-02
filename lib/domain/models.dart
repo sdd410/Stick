@@ -294,6 +294,7 @@ class Flags {
     this.freeSwitchUsed = false,
     this.proSource,
     this.proCheckedAt,
+    this.shareUsage = true,
   });
 
   final HomeStyle homeStyle;
@@ -315,6 +316,9 @@ class Flags {
   final ProSource? proSource;
   final DateTime? proCheckedAt;
 
+  /// Whether anonymous usage analytics and masked replays are enabled.
+  final bool shareUsage;
+
   Flags copyWith({
     HomeStyle? homeStyle,
     CheckInMode? checkInMode,
@@ -324,6 +328,7 @@ class Flags {
     bool? freeSwitchUsed,
     Object? proSource = _keep,
     Object? proCheckedAt = _keep,
+    bool? shareUsage,
   }) => Flags(
     homeStyle: homeStyle ?? this.homeStyle,
     checkInMode: checkInMode ?? this.checkInMode,
@@ -341,6 +346,7 @@ class Flags {
     proCheckedAt: identical(proCheckedAt, _keep)
         ? this.proCheckedAt
         : proCheckedAt as DateTime?,
+    shareUsage: shareUsage ?? this.shareUsage,
   );
 
   @override
@@ -353,7 +359,8 @@ class Flags {
       other.freeHabitId == freeHabitId &&
       other.freeSwitchUsed == freeSwitchUsed &&
       other.proSource == proSource &&
-      other.proCheckedAt == proCheckedAt;
+      other.proCheckedAt == proCheckedAt &&
+      other.shareUsage == shareUsage;
 
   @override
   int get hashCode => Object.hash(
@@ -365,6 +372,7 @@ class Flags {
     freeSwitchUsed,
     proSource,
     proCheckedAt,
+    shareUsage,
   );
 }
 

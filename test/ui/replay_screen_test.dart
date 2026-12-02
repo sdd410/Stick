@@ -10,13 +10,17 @@ import 'package:stick/controller/stick_controller.dart';
 import 'package:stick/controller/stick_scope.dart';
 import 'package:stick/data/database.dart' as db_;
 import 'package:stick/data/repository.dart';
+import 'package:stick/domain/analytics_events.dart';
 import 'package:stick/domain/models.dart';
+import 'package:stick/services/analytics.dart';
 import 'package:stick/services/clip_files.dart';
 import 'package:stick/theme.dart';
 import 'package:stick/ui/home/home_screen.dart';
 import 'package:stick/ui/replay/clip_player.dart';
 import 'package:stick/ui/replay/clip_list_screen.dart';
 import 'package:stick/ui/replay/replay_screen.dart';
+
+import '../support/fake_analytics.dart';
 
 class FakePlayer implements ClipPlayer {
   FakePlayer(this.log, this.broken);
@@ -171,26 +175,39 @@ void main() {
     Set<String>? present,
     Set<int> broken = const {},
     String? headline,
+    ReplaySource source = ReplaySource.home,
+    Analytics analytics = const NoopAnalytics(),
   }) async {
+    final c = StickController(
+      repo: StickRepository(db),
+      clock: DateTime.now,
+      reminders: NoopReminderSink(),
+      analytics: analytics,
+    );
+    await t.runAsync(c.open);
     await t.pumpWidget(
-      MaterialApp(
-        theme: stickTheme(),
-        home: Builder(
-          builder: (ctx) => Scaffold(
-            body: TextButton(
-              onPressed: () => Navigator.of(ctx).push(
-                MaterialPageRoute(
-                  builder: (_) => ReplayScreen(
-                    clips: clips,
-                    files: FakeFiles(
-                      present ?? clips.map((c) => c.path).toSet(),
+      StickScope(
+        controller: c,
+        child: MaterialApp(
+          theme: stickTheme(),
+          home: Builder(
+            builder: (ctx) => Scaffold(
+              body: TextButton(
+                onPressed: () => Navigator.of(ctx).push(
+                  MaterialPageRoute(
+                    builder: (_) => ReplayScreen(
+                      clips: clips,
+                      files: FakeFiles(
+                        present ?? clips.map((c) => c.path).toSet(),
+                      ),
+                      source: source,
+                      headline: headline,
+                      playerFactory: () => factory(broken: broken),
                     ),
-                    headline: headline,
-                    playerFactory: () => factory(broken: broken),
                   ),
                 ),
+                child: const Text('open'),
               ),
-              child: const Text('open'),
             ),
           ),
         ),
@@ -416,5 +433,32 @@ void main() {
     await t.tap(find.text('Delete'));
     await settle(t);
     expect(c.deleted, [3]);
+  });
+
+  testWidgets('ReplayScreen tracks replay_played once with source', (t) async {
+    final analytics = FakeAnalytics();
+    await pumpReplay(
+      t,
+      [mk(1)],
+      source: ReplaySource.home,
+      analytics: analytics,
+    );
+    expect(analytics.events, [replayPlayed(ReplaySource.home)]);
+    for (final e in analytics.events) {
+      expect(propsAreSafe(e.props), isTrue, reason: '$e');
+    }
+  });
+
+  testWidgets('ReplayScreen with empty clips does not track replay_played', (
+    t,
+  ) async {
+    final analytics = FakeAnalytics();
+    await pumpReplay(
+      t,
+      const [],
+      source: ReplaySource.home,
+      analytics: analytics,
+    );
+    expect(analytics.events, isEmpty);
   });
 }

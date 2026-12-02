@@ -9,10 +9,14 @@ import 'package:stick/controller/stick_controller.dart';
 import 'package:stick/controller/stick_scope.dart';
 import 'package:stick/data/database.dart' as db_;
 import 'package:stick/data/repository.dart';
+import 'package:stick/domain/analytics_events.dart';
 import 'package:stick/domain/onboarding.dart';
+import 'package:stick/services/analytics.dart';
 import 'package:stick/theme.dart';
 import 'package:stick/ui/setup/setup_flow.dart';
 import 'package:stick/ui/setup/setup_widgets.dart';
+
+import '../support/fake_analytics.dart';
 
 class _Sink implements ReminderSink {
   _Sink({this.throws = false});
@@ -49,6 +53,7 @@ void main() {
     bool canRecord = false,
     Size size = const Size(400, 860),
     double textScale = 1,
+    Analytics analytics = const NoopAnalytics(),
   }) async {
     db = db_.StickDatabase.forTesting(NativeDatabase.memory());
     addTearDown(db.close);
@@ -57,6 +62,7 @@ void main() {
       repo: StickRepository(db),
       clock: () => DateTime(2026, 11, 20, 12),
       reminders: sink,
+      analytics: analytics,
     );
     finished = 0;
     recorded = 0;
@@ -148,6 +154,40 @@ void main() {
     expect(sink.asked, 1);
     expect(finished, 1);
   });
+
+  testWidgets(
+    'full setup tracks onboarding steps in order with short_flow: false',
+    (t) async {
+      final analytics = FakeAnalytics();
+      await pump(t, analytics: analytics);
+      await toWhy(t);
+      await tap(t, 'Feel healthier');
+      await tap(t, 'Continue');
+      await tap(t, 'Morning');
+      await tap(t, 'Continue');
+      await settle(t);
+      await tap(t, 'Got it');
+      await tap(t, 'I promise');
+      await settle(t);
+
+      final steps = analytics.events
+          .where((e) => e.name == 'onboarding_step')
+          .toList();
+      expect(steps, [
+        onboardingStep(OnboardingStepName.welcome, shortFlow: false),
+        onboardingStep(OnboardingStepName.quitDay, shortFlow: false),
+        onboardingStep(OnboardingStepName.reason, shortFlow: false),
+        onboardingStep(OnboardingStepName.habit, shortFlow: false),
+        onboardingStep(OnboardingStepName.why, shortFlow: false),
+        onboardingStep(OnboardingStepName.reminder, shortFlow: false),
+        onboardingStep(OnboardingStepName.wall, shortFlow: false),
+        onboardingStep(OnboardingStepName.promise, shortFlow: false),
+      ]);
+      for (final e in analytics.events) {
+        expect(propsAreSafe(e.props), isTrue, reason: '$e');
+      }
+    },
+  );
 
   testWidgets('the wall and the promise use the quiz day', (t) async {
     await pump(t, canRecord: true);
@@ -402,6 +442,7 @@ void main() {
       WidgetTester t, {
       bool quiz = true,
       bool canRecord = false,
+      Analytics analytics = const NoopAnalytics(),
     }) async {
       db = db_.StickDatabase.forTesting(NativeDatabase.memory());
       addTearDown(db.close);
@@ -410,6 +451,7 @@ void main() {
         repo: StickRepository(db),
         clock: () => DateTime(2026, 11, 20, 12),
         reminders: sink,
+        analytics: analytics,
       );
       finished = 0;
       recorded = 0;
@@ -547,6 +589,33 @@ void main() {
       sink.hold!.complete();
       await settle(t);
       expect(c.habits, hasLength(2));
+    });
+
+    testWidgets('short setup tracks onboarding steps with short_flow: true', (
+      t,
+    ) async {
+      final analytics = FakeAnalytics();
+      await pumpShort(t, analytics: analytics);
+      await tap(t, 'Read');
+      await tap(t, 'Continue');
+      await tap(t, 'Continue');
+      await tap(t, 'Continue');
+      await settle(t);
+      await tap(t, 'I promise');
+      await settle(t);
+
+      final steps = analytics.events
+          .where((e) => e.name == 'onboarding_step')
+          .toList();
+      expect(steps, [
+        onboardingStep(OnboardingStepName.habit, shortFlow: true),
+        onboardingStep(OnboardingStepName.why, shortFlow: true),
+        onboardingStep(OnboardingStepName.reminder, shortFlow: true),
+        onboardingStep(OnboardingStepName.promise, shortFlow: true),
+      ]);
+      for (final e in analytics.events) {
+        expect(propsAreSafe(e.props), isTrue, reason: '$e');
+      }
     });
   });
 }

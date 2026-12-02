@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../controller/stick_scope.dart';
+import '../../domain/analytics_events.dart';
 import '../../domain/models.dart';
 import '../../domain/share_card.dart';
 import '../../services/share_service.dart';
@@ -54,10 +55,12 @@ class _Day14ScreenState extends State<Day14Screen> {
   Future<void> _share() async {
     final png = await widget.service.renderPng(_boundary);
     if (!mounted) return;
+    final c = StickScope.of(context);
     // The caption is copied first thing; say so before the sheet covers us.
     final sharing = widget.service.share(png, widget.text.caption);
     _snack('Caption copied: paste it in Instagram');
     await sharing;
+    c.track(shareCardShared(ShareKind.day14));
   }
 
   Future<void> _save() async {

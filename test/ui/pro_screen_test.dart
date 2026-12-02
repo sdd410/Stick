@@ -6,8 +6,10 @@ import 'package:stick/controller/stick_controller.dart';
 import 'package:stick/controller/stick_scope.dart';
 import 'package:stick/data/database.dart' as db_;
 import 'package:stick/data/repository.dart';
+import 'package:stick/domain/analytics_events.dart';
 import 'package:stick/domain/entitlement.dart';
 import 'package:stick/domain/tiers.dart';
+import 'package:stick/services/analytics.dart';
 import 'package:stick/services/pro_service.dart';
 import 'package:stick/services/purchase_store.dart';
 import 'package:stick/theme.dart';
@@ -15,6 +17,7 @@ import 'package:stick/ui/contact/talk_screen.dart';
 import 'package:stick/controller/pro_scope.dart';
 import 'package:stick/ui/pro/pro_screen.dart';
 
+import '../support/fake_analytics.dart';
 import '../support/fake_purchase_store.dart';
 
 class NoSink implements ReminderSink {
@@ -42,11 +45,13 @@ void main() {
     bool allPro = false,
     OwnedPurchases? owned,
     Feature? highlight,
+    Analytics analytics = const NoopAnalytics(),
   }) async {
     final c = StickController(
       repo: StickRepository(db),
       clock: () => DateTime(2026, 11, 28, 12),
       reminders: NoSink(),
+      analytics: analytics,
       allPro: allPro,
     );
     await t.runAsync(() async {
@@ -283,5 +288,16 @@ void main() {
     await t.tap(find.text('Want something else? Tell me →'));
     await t.pumpAndSettle();
     expect(find.byType(TalkScreen), findsOneWidget);
+  });
+
+  testWidgets('pumping ProScreen tracks paywall_viewed with highlight', (
+    t,
+  ) async {
+    final analytics = FakeAnalytics();
+    await pump(t, highlight: Feature.history, analytics: analytics);
+    expect(analytics.events, [paywallViewed(Feature.history)]);
+    for (final e in analytics.events) {
+      expect(propsAreSafe(e.props), isTrue, reason: '$e');
+    }
   });
 }

@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
+import '../../controller/stick_controller.dart';
+import '../../controller/stick_scope.dart';
+import '../../domain/analytics_events.dart';
 import '../../theme.dart';
 
 /// "Just 2 minutes.": a countdown for the tiny version. Reaching zero, or
@@ -31,6 +34,7 @@ class TinyTimerScreen extends StatefulWidget {
 class _TinyTimerScreenState extends State<TinyTimerScreen>
     with SingleTickerProviderStateMixin {
   late final Ticker _ticker = createTicker(_onTick);
+  late StickController _controller;
 
   /// Time counted before the current run (pauses split runs).
   Duration _before = Duration.zero;
@@ -51,8 +55,17 @@ class _TinyTimerScreenState extends State<TinyTimerScreen>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _controller = StickScope.of(context);
+  }
+
+  @override
   void dispose() {
     _ticker.dispose();
+    if (!_done) {
+      _controller.track(timerUsed(completed: false));
+    }
     super.dispose();
   }
 
@@ -81,6 +94,7 @@ class _TinyTimerScreenState extends State<TinyTimerScreen>
     _done = true;
     if (_ticker.isActive) _ticker.stop();
     HapticFeedback.mediumImpact();
+    _controller.track(timerUsed(completed: true));
     await widget.onComplete();
     if (mounted) Navigator.of(context).pop();
   }

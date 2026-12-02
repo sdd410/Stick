@@ -2,15 +2,18 @@ import 'package:flutter/material.dart';
 
 import 'package:flutter/services.dart';
 import 'package:home_widget/home_widget.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'app.dart' show openReplayFromNotification;
+import 'config.dart';
 import 'lifecycle.dart';
 import 'controller/stick_controller.dart';
 import 'data/database.dart';
 import 'data/repository.dart';
 import 'domain/entitlement.dart';
 import 'domain/reminder_planner.dart' show parseReplayPayload;
+import 'services/analytics.dart';
 import 'services/clip_files.dart';
 import 'services/clip_recorder.dart';
 import 'services/notification_service.dart';
@@ -36,6 +39,13 @@ Future<void> main() async {
   // Listen for "splash gone" before the first frame can trigger it.
   final splash = AndroidSplashGate();
   final files = ClipFiles(await getApplicationDocumentsDirectory());
+  var appVersion = '';
+  try {
+    appVersion = (await PackageInfo.fromPlatform()).version;
+  } catch (e) {
+    debugPrint('PackageInfo failed: $e');
+  }
+  final analytics = analyticsFor(posthogKey);
   final notifications = NotificationService();
   final controller = StickController(
     repo: StickRepository(StickDatabase()),
@@ -43,6 +53,8 @@ Future<void> main() async {
     reminders: notifications,
     clipFiles: files,
     widgets: const HomeWidgetSink(),
+    analytics: analytics,
+    appVersion: appVersion,
   );
   final pro = ProService(
     store: PlayPurchaseStore(

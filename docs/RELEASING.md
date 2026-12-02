@@ -22,7 +22,7 @@ PR checks run on every PR into `develop` and `master`.
 3. The workflow runs the checks, builds the signed `.aab`, uploads it to the track **as a draft**, tags the commit `v<version>` and keeps the `.aab` under the run's **Artifacts** for 90 days.
 4. Play Console → Stick → the track → the draft release → **Start rollout**.
 
-Guard rails: production only from `master`; testers only from `develop` or `master`; a version can be released once (its tag must not exist yet); the bundle must be signed with the upload key and must not ask for internet, exact alarms or storage.
+Guard rails: production only from `master`; testers only from `develop` or `master`; a version can be released once (its tag must not exist yet); the bundle must be signed with the upload key and must not ask for exact alarms or storage.
 
 To ship to everyone: open a PR `develop` → `master`, merge it, then run the workflow on `master` with track `production`.
 
@@ -37,7 +37,7 @@ To ship to everyone: open a PR `develop` → `master`, merge it, then run the wo
 
 ### 2. GitHub: repo secrets
 
-github.com/sdd410/stick → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**, five times:
+github.com/sdd410/stick → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**, six times:
 
 | Name | Value |
 |---|---|
@@ -46,6 +46,7 @@ github.com/sdd410/stick → **Settings** → **Secrets and variables** → **Act
 | `ANDROID_KEYSTORE_PASSWORD` | the keystore password (`storePassword` in `android/key.properties`) |
 | `ANDROID_KEY_ALIAS` | `upload` |
 | `ANDROID_KEY_PASSWORD` | the key password (`keyPassword` in `android/key.properties`) |
+| `POSTHOG_KEY` | the PostHog project API key (`phc_...`, from PostHog → Settings → Project) |
 
 ### 3. GitHub: branches
 

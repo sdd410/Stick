@@ -12,12 +12,19 @@ import 'package:stick/services/widget_bridge.dart';
 
 class FakeWidgetSink implements WidgetSink {
   final pushed = <WidgetPayload>[];
+  List<String> kinds = const [];
   bool throws = false;
 
   @override
   Future<void> push(WidgetPayload p) async {
     pushed.add(p);
     if (throws) throw StateError('boom');
+  }
+
+  @override
+  Future<List<String>> installedKinds() async {
+    if (throws) throw StateError('boom');
+    return kinds;
   }
 }
 
@@ -281,5 +288,24 @@ void main() {
       await c.checkIn();
       expect(c.home!.checkedInToday, isTrue);
     });
+  });
+
+  test('kindForClassName maps known providers and drops unknown ones', () {
+    expect(HomeWidgetSink.kindForClassName('StickWidgetProvider'), 'compact');
+    expect(HomeWidgetSink.kindForClassName('.StickBigWidgetProvider'), 'big');
+    expect(
+      HomeWidgetSink.kindForClassName(
+        'com.th3on3guy.stick.StickWeekWidgetProvider',
+      ),
+      'week',
+    );
+    expect(
+      HomeWidgetSink.kindForClassName('StickRingWidgetProvider'),
+      'milestone',
+    );
+    expect(HomeWidgetSink.kindForClassName('StickCardWidgetProvider'), 'card');
+    expect(HomeWidgetSink.kindForClassName('UnknownProvider'), isNull);
+    expect(HomeWidgetSink.kindForClassName(''), isNull);
+    expect(HomeWidgetSink.kindForClassName(null), isNull);
   });
 }
