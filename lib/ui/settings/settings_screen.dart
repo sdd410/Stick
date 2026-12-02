@@ -334,7 +334,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           SwitchListTile(
             title: const Text('Share anonymous usage'),
             subtitle: const Text(
-              'Counts and masked screen replays. Never your habit, notes or clips.',
+              "Counts like 'checked in on day 3'. Never your habit, notes or clips.",
             ),
             value: c.shareUsage,
             onChanged: (v) => c.setShareUsage(v),

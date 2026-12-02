@@ -5,7 +5,6 @@ import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:posthog_flutter/posthog_flutter.dart';
 import 'package:stick/controller/stick_controller.dart';
 import 'package:stick/controller/stick_scope.dart';
 import 'package:stick/data/database.dart' as db_;
@@ -455,19 +454,5 @@ void main() {
     await t.pump();
     expect(rec.statusChecks, 2);
     expect(find.byKey(const Key('record-button')), findsOneWidget);
-  });
-
-  testWidgets('video mode wraps camera preview in PostHogMaskWidget', (
-    t,
-  ) async {
-    await pump(t);
-    await choose(t, 'Video');
-    expect(
-      find.ancestor(
-        of: find.text('preview'),
-        matching: find.byType(PostHogMaskWidget),
-      ),
-      findsOneWidget,
-    );
   });
 }

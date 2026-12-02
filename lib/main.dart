@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 import 'package:home_widget/home_widget.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:posthog_flutter/posthog_flutter.dart';
 
 import 'app.dart' show openReplayFromNotification;
 import 'config.dart';
@@ -106,14 +105,6 @@ Future<void> main() async {
       pro: pro,
       widgetLaunch: HomeWidget.initiallyLaunchedFromHomeWidget,
       widgetClicks: HomeWidget.widgetClicked,
-      wrapApp: analytics is PostHogAnalytics
-          ? (app) => ValueListenableBuilder<bool>(
-              valueListenable: analytics.ready,
-              builder: (_, isSetUp, child) =>
-                  isSetUp ? PostHogWidget(child: child!) : child!,
-              child: app,
-            )
-          : null,
     ),
   );
 }

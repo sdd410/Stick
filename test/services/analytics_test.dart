@@ -8,13 +8,11 @@ void main() {
     expect(analyticsFor('phc_x'), isA<PostHogAnalytics>());
   });
 
-  test('PostHogAnalytics.configFor sets EU host, masked replay, and anonymous profiles', () {
+  test('PostHogAnalytics.configFor sets EU host, no replay, and anonymous profiles', () {
     final config = PostHogAnalytics.configFor('phc_x');
     expect(config.projectToken, 'phc_x');
     expect(config.host, 'https://eu.i.posthog.com');
-    expect(config.sessionReplay, isTrue);
-    expect(config.sessionReplayConfig.maskAllTexts, isTrue);
-    expect(config.sessionReplayConfig.maskAllImages, isTrue);
+    expect(config.sessionReplay, isFalse);
     expect(config.captureApplicationLifecycleEvents, isTrue);
     expect(config.personProfiles, PostHogPersonProfiles.identifiedOnly);
     expect(config.debug, isFalse);

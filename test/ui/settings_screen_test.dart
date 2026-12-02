@@ -717,7 +717,7 @@ void main() {
     expect(title, findsOneWidget);
     expect(
       find.text(
-        'Counts and masked screen replays. Never your habit, notes or clips.',
+        "Counts like 'checked in on day 3'. Never your habit, notes or clips.",
       ),
       findsOneWidget,
     );

@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:posthog_flutter/posthog_flutter.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../domain/models.dart';
@@ -62,11 +61,6 @@ ClipPlayer videoPlayerClipPlayer() => VideoPlayerClipPlayer();
 
 /// Plays .mp4 and .m4a through video_player. Voice shows a [VoiceCard].
 class VideoPlayerClipPlayer implements ClipPlayer {
-  VideoPlayerClipPlayer();
-
-  @visibleForTesting
-  VideoPlayerClipPlayer.forTesting(this._controller, this._clip);
-
   VideoPlayerController? _controller;
   Clip? _clip;
   final _done = StreamController<void>.broadcast();
@@ -121,7 +115,7 @@ class VideoPlayerClipPlayer implements ClipPlayer {
     return Center(
       child: AspectRatio(
         aspectRatio: controller.value.aspectRatio,
-        child: PostHogMaskWidget(child: VideoPlayer(controller)),
+        child: VideoPlayer(controller),
       ),
     );
   }

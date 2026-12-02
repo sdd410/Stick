@@ -36,29 +36,20 @@ class PostHogAnalytics implements Analytics {
   bool _setUp = false;
   bool _enabled = false;
 
-  /// Becomes `true` once [Posthog.setup] has succeeded so [PostHogWidget] can
-  /// mount after async startup (or when analytics is enabled later).
-  final ValueNotifier<bool> ready = ValueNotifier<bool>(false);
-
   @visibleForTesting
   static PostHogConfig configFor(String key) {
-    final config = PostHogConfig(key)
+    return PostHogConfig(key)
       ..host = 'https://eu.i.posthog.com'
       ..captureApplicationLifecycleEvents = true
       ..personProfiles = PostHogPersonProfiles.identifiedOnly
-      ..sessionReplay = true
+      ..sessionReplay = false
       ..debug = false;
-    config.sessionReplayConfig
-      ..maskAllTexts = true
-      ..maskAllImages = true;
-    return config;
   }
 
   Future<void> _setupIfNeeded() async {
     if (_setUp) return;
     await Posthog().setup(configFor(apiKey));
     _setUp = true;
-    ready.value = true;
   }
 
   @override

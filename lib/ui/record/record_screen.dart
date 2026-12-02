@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
-import 'package:posthog_flutter/posthog_flutter.dart';
 
 import '../../controller/stick_scope.dart';
 import '../../domain/models.dart';
@@ -388,9 +387,7 @@ class _RecordScreenState extends State<RecordScreen>
           child: _type == ClipType.video
               ? ClipRRect(
                   borderRadius: BorderRadius.circular(16),
-                  child: Center(
-                    child: PostHogMaskWidget(child: _rec.buildPreview(context)),
-                  ),
+                  child: Center(child: _rec.buildPreview(context)),
                 )
               : Center(
                   child: ExcludeSemantics(

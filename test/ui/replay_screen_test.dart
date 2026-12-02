@@ -6,7 +6,6 @@ import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:posthog_flutter/posthog_flutter.dart';
 import 'package:stick/controller/stick_controller.dart';
 import 'package:stick/controller/stick_scope.dart';
 import 'package:stick/data/database.dart' as db_;
@@ -20,7 +19,6 @@ import 'package:stick/ui/home/home_screen.dart';
 import 'package:stick/ui/replay/clip_player.dart';
 import 'package:stick/ui/replay/clip_list_screen.dart';
 import 'package:stick/ui/replay/replay_screen.dart';
-import 'package:video_player/video_player.dart';
 
 import '../support/fake_analytics.dart';
 
@@ -462,31 +460,5 @@ void main() {
       analytics: analytics,
     );
     expect(analytics.events, isEmpty);
-  });
-
-  testWidgets('VideoPlayerClipPlayer wraps VideoPlayer in PostHogMaskWidget', (
-    t,
-  ) async {
-    final controller = VideoPlayerController.file(File('1.mp4'));
-    final videoClip = Clip(
-      id: 1,
-      type: ClipType.video,
-      path: '1.mp4',
-      recordedAt: DateTime(2026, 11, 1),
-      dayNumber: 1,
-      durationMs: 5000,
-      attempt: 1,
-    );
-    final player = VideoPlayerClipPlayer.forTesting(controller, videoClip);
-    addTearDown(player.dispose);
-
-    await t.pumpWidget(MaterialApp(home: Scaffold(body: player.view())));
-    expect(
-      find.ancestor(
-        of: find.byType(VideoPlayer),
-        matching: find.byType(PostHogMaskWidget),
-      ),
-      findsOneWidget,
-    );
   });
 }

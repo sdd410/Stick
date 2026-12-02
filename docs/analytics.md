@@ -1,11 +1,11 @@
 # Using PostHog for Stick
 
-Stick sends anonymous usage events and masked session replays to PostHog EU (`https://eu.i.posthog.com`). Never write a real project key into any file in this repo.
+Stick sends anonymous usage events to PostHog EU (`https://eu.i.posthog.com`). Never write a real project key into any file in this repo.
 
 ## Setup
 
 1. Create a free PostHog account on the **EU** cloud (`eu.posthog.com`), then create a project called **Stick**.
-2. In PostHog project settings, turn on **Discard client IP data** and **Record user sessions**.
+2. In PostHog project settings, turn on **Discard client IP data**.
 3. Copy the project API key (`phc_...`) into the GitHub repository secret `POSTHOG_KEY` (see `docs/RELEASING.md`).
 4. For a local test run, pass the key with `--dart-define`:
    ```
@@ -14,7 +14,9 @@ Stick sends anonymous usage events and masked session replays to PostHog EU (`ht
    Running without `POSTHOG_KEY` uses `NoopAnalytics` and sends nothing.
 5. Watch events arrive under **Activity → Live events**.
 
-Free tier limits: 1M events and 5,000 recordings a month. Stick sends a handful of events per user per day.
+Free tier: 1M events a month. Stick sends a handful of events per user per day.
+
+Session replay is off. Stick sends events only.
 
 ## Dashboard insights
 
@@ -26,12 +28,6 @@ Build these insights in PostHog and pin them to a **Stick** dashboard:
 - **After a miss:** `rescue_action` broken down by `action`.
 - **Pro:** `paywall_viewed` → `purchase` (`result = success`), broken down by `plan`.
 - **Trends:** `clip_recorded`, `timer_used`, `replay_played` and `share_card_shared` per week. (Installed widgets are recorded on the `widget_kinds` super property.)
-
-## Session replay
-
-Watch replays under **Session replay**. Filter by event (for example, sessions with `rescue_shown`) to see what users do at their wall.
-
-All text and images are masked (`maskAllTexts` and `maskAllImages` are on), and the camera preview and clip video player are wrapped in `PostHogMaskWidget`.
 
 ## Super properties
 
