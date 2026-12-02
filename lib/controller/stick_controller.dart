@@ -598,11 +598,16 @@ class StickController extends ChangeNotifier {
     await _refresh();
   });
 
+  bool get shareUsage => _flags.shareUsage;
+
   Future<void> setHomeStyle(HomeStyle s) =>
       _setFlags((f, _) => f.copyWith(homeStyle: s));
 
   Future<void> setCheckInMode(CheckInMode m) =>
       _setFlags((f, _) => f.copyWith(checkInMode: m));
+
+  Future<void> setShareUsage(bool on) =>
+      _setFlags((f, _) => f.copyWith(shareUsage: on));
 
   Future<void> markTipsSeen() =>
       _setFlags((f, _) => f.copyWith(tipsSeen: true));

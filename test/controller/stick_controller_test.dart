@@ -826,4 +826,21 @@ void main() {
     final id = c.snapshot!.habit.id;
     expect((await repo.load(id))!.habit.dayFourteenShown, true);
   });
+
+  test('setShareUsage persists across reopen', () async {
+    await c.open();
+    await setup();
+    expect(c.shareUsage, isTrue);
+    await c.setShareUsage(false);
+    expect(c.shareUsage, isFalse);
+
+    final c2 = StickController(
+      repo: repo,
+      clock: () => now,
+      reminders: sink,
+      allPro: true,
+    );
+    await c2.open();
+    expect(c2.shareUsage, isFalse);
+  });
 }

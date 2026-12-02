@@ -566,9 +566,18 @@ void main() {
   test('upgrading from an unknown schema version fails loudly', () async {
     final strategy = db.migration;
     expect(
-      () => strategy.onUpgrade(Migrator(db), 2, 3),
+      () => strategy.onUpgrade(Migrator(db), 3, 4),
       throwsA(isA<UnsupportedError>()),
     );
+  });
+
+  test('shareUsage defaults to true and round-trips false', () async {
+    expect((await repo.flags()).shareUsage, isTrue);
+    expect(defaultFlags.shareUsage, isTrue);
+    await repo.setFlags(
+      const Flags(homeStyle: HomeStyle.bigNumber, shareUsage: false),
+    );
+    expect((await repo.flags()).shareUsage, isFalse);
   });
 
   test('resetAttempt clears only that habit\'s weekly replay marker', () async {

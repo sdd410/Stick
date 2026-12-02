@@ -119,6 +119,7 @@ class StickRepository {
     freeSwitchUsed: r.freeSwitchUsed,
     proSource: r.proSource,
     proCheckedAt: r.proCheckedAt,
+    shareUsage: r.shareUsage,
   );
 
   /// Every clip row of every habit, kept ones (habit 0) included, even when
@@ -480,6 +481,7 @@ class StickRepository {
     freeSwitchUsed: Value(f.freeSwitchUsed),
     proSource: Value(f.proSource),
     proCheckedAt: Value(f.proCheckedAt),
+    shareUsage: Value(f.shareUsage),
   );
 
   Future<void> setFlags(Flags f) async {
