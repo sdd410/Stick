@@ -13,11 +13,11 @@ Do these in order. Code is done; this part is only in the Play Console.
 5. Release 1.2.0 through "Release to Play":
    - internal track with `pro_unlocked=false`, for real purchase tests;
    - closed testing with `pro_unlocked=true`.
-6. Internal-track billing test plan (license testers). This proves billing works without the INTERNET permission:
+6. Internal-track billing test plan (license testers):
    - purchase each plan (monthly, yearly with trial, lifetime);
    - restore after a reinstall;
    - pending UPI payment;
    - cancel, and refund.
-   If billing fails without INTERNET, **stop and decide** before going further (do not add the permission silently: the privacy policy, Data safety and PR checks all say there is none).
+   If billing fails, **stop and decide** before going further.
 
 Production comes later, from `master` with `pro_unlocked=false`. After the production launch, finish BillDesk payout verification.

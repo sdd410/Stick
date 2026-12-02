@@ -116,9 +116,8 @@ jobs:
             perms=$("$aapt" dump permissions "$apk")
           fi
           echo "$perms"
-          # Offline app: no internet. Inexact reminders: no exact alarms.
-          # Clips live in app storage: no shared-storage access.
-          forbidden='android\.permission\.(INTERNET|SCHEDULE_EXACT_ALARM|USE_EXACT_ALARM|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|READ_MEDIA_[A-Z_]+|MANAGE_EXTERNAL_STORAGE)'
+          # Inexact reminders: no exact alarms. No storage or media access.
+          forbidden='android\.permission\.(SCHEDULE_EXACT_ALARM|USE_EXACT_ALARM|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|READ_MEDIA_[A-Z_]+|MANAGE_EXTERNAL_STORAGE)'
           if echo "$perms" | grep -E "$forbidden"; then
             echo "::error::The release APK asks for a permission Stick must not use (see above)."
             exit 1

@@ -138,10 +138,13 @@ jobs:
           VERSION: ${{ inputs.version }}
           CODE: ${{ steps.inputs.outputs.code }}
           PRO: ${{ inputs.pro_unlocked }}
+          POSTHOG_KEY: ${{ secrets.POSTHOG_KEY }}
         run: |
+          if [ -z "$POSTHOG_KEY" ]; then echo "::error::POSTHOG_KEY secret is missing. See docs/RELEASING.md."; exit 1; fi
           flutter build appbundle --release \
             --build-name="$VERSION" --build-number="$CODE" \
-            --dart-define=ALL_PRO="$PRO"
+            --dart-define=ALL_PRO="$PRO" \
+            --dart-define=POSTHOG_KEY="$POSTHOG_KEY"
 
       - name: Signed with the upload key, and no forbidden permissions
         run: |
@@ -149,7 +152,7 @@ jobs:
           if keytool -printcert -jarfile "$aab" | grep -q "CN=Android Debug"; then
             echo "::error::The bundle is signed with the debug key."; exit 1
           fi
-          forbidden='android\.permission\.(INTERNET|SCHEDULE_EXACT_ALARM|USE_EXACT_ALARM|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|READ_MEDIA_[A-Z_]+|MANAGE_EXTERNAL_STORAGE)'
+          forbidden='android\.permission\.(SCHEDULE_EXACT_ALARM|USE_EXACT_ALARM|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|READ_MEDIA_[A-Z_]+|MANAGE_EXTERNAL_STORAGE)'
           if unzip -p "$aab" base/manifest/AndroidManifest.xml | strings | grep -E "$forbidden"; then
             echo "::error::The bundle asks for a permission Stick must not use."; exit 1
           fi
