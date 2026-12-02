@@ -7,10 +7,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:stick/controller/stick_controller.dart';
 import 'package:stick/data/database.dart' as db_;
 import 'package:stick/data/repository.dart';
+import 'package:stick/domain/analytics_events.dart';
 import 'package:stick/domain/entitlement.dart';
 import 'package:stick/domain/models.dart';
 import 'package:stick/domain/onboarding.dart';
 import 'package:stick/services/clip_files.dart';
+import 'package:stick/services/widget_bridge.dart';
+
+import '../support/fake_analytics.dart';
 
 class CountingSink implements ReminderSink {
   int reschedules = 0;
@@ -843,4 +847,171 @@ void main() {
     await c2.open();
     expect(c2.shareUsage, isFalse);
   });
+
+  group('analytics', () {
+    test(
+      'stored shareUsage=false does not set up PostHog or send anything',
+      () async {
+        await repo.setFlags(
+          const Flags(homeStyle: HomeStyle.bigNumber, shareUsage: false),
+        );
+        final fake = FakeAnalytics();
+        final ac = StickController(
+          repo: repo,
+          clock: () => now,
+          reminders: sink,
+          analytics: fake,
+          allPro: true,
+        );
+        await ac.open();
+        expect(fake.setUpCount, 0);
+        expect(fake.enabled, anyOf(isFalse, isNull));
+
+        await ac.createHabit(name: 'Walk', why: 'x', reminderMinutes: 1140);
+        await ac.checkIn();
+        await ac.setHomeStyle(HomeStyle.road);
+        expect(fake.events, isEmpty);
+        expect(fake.superProps, isEmpty);
+      },
+    );
+
+    test(
+      'stored shareUsage=true starts analytics once across repeated opens',
+      () async {
+        final fake = FakeAnalytics();
+        final ac = StickController(
+          repo: repo,
+          clock: () => now,
+          reminders: sink,
+          analytics: fake,
+          allPro: true,
+        );
+        await ac.open();
+        expect(fake.setUpCount, 1);
+        expect(fake.enabled, isTrue);
+
+        await ac.open();
+        expect(fake.setUpCount, 1);
+      },
+    );
+
+    test(
+      'setShareUsage toggles analytics and only tracks turning on',
+      () async {
+        final fake = FakeAnalytics();
+        final ac = StickController(
+          repo: repo,
+          clock: () => now,
+          reminders: sink,
+          analytics: fake,
+          allPro: true,
+        );
+        await ac.open();
+        await ac.createHabit(name: 'Walk', why: 'x', reminderMinutes: 1140);
+
+        await ac.setShareUsage(false);
+        expect(fake.enabled, isFalse);
+        expect(fake.events, isEmpty);
+
+        await ac.setShareUsage(true);
+        expect(fake.enabled, isTrue);
+        expect(fake.events.last, settingChanged(SettingName.shareUsage, true));
+      },
+    );
+
+    test('open sets expected super props', () async {
+      final fake = FakeAnalytics();
+      final ac = StickController(
+        repo: repo,
+        clock: () => now,
+        reminders: sink,
+        analytics: fake,
+        appVersion: '1.2.3',
+        allPro: true,
+      );
+      await ac.open();
+      expect(fake.superProps.keys.toSet(), {
+        'app_version',
+        'is_pro',
+        'habit_count',
+        'home_style',
+        'check_in_mode',
+        'widget_kinds',
+      });
+      expect(fake.superProps['app_version'], '1.2.3');
+      expect(fake.superProps['is_pro'], isTrue);
+      expect(fake.superProps['habit_count'], 0);
+      expect(fake.superProps['home_style'], 'bigNumber');
+      expect(fake.superProps['check_in_mode'], 'slide');
+      expect(fake.superProps['widget_kinds'], isEmpty);
+    });
+
+    test('a throwing analytics track does not fail the operation', () async {
+      await repo.setFlags(
+        const Flags(homeStyle: HomeStyle.bigNumber, shareUsage: false),
+      );
+      final fake = FakeAnalytics(throwOnTrack: true);
+      final ac = StickController(
+        repo: repo,
+        clock: () => now,
+        reminders: sink,
+        analytics: fake,
+        allPro: true,
+      );
+      await ac.open();
+      await ac.createHabit(name: 'Walk', why: 'x', reminderMinutes: 1140);
+      await ac.setShareUsage(true);
+      expect(ac.shareUsage, isTrue);
+      expect(fake.enabled, isTrue);
+    });
+
+    test(
+      'widget_kinds are sorted from WidgetSink and cached for refresh',
+      () async {
+        final fake = FakeAnalytics();
+        final ac = StickController(
+          repo: repo,
+          clock: () => now,
+          reminders: sink,
+          widgets: const _KindsWidgetSink(['week', 'compact']),
+          analytics: fake,
+          allPro: true,
+        );
+        await ac.open();
+        expect(fake.superProps['widget_kinds'], ['compact', 'week']);
+        await ac.createHabit(name: 'Walk', why: 'x', reminderMinutes: 1140);
+        expect(fake.superProps['widget_kinds'], ['compact', 'week']);
+        expect(fake.superProps['habit_count'], 1);
+      },
+    );
+
+    test('public track respects shareUsage', () async {
+      await repo.setFlags(
+        const Flags(homeStyle: HomeStyle.bigNumber, shareUsage: false),
+      );
+      final fake = FakeAnalytics();
+      final ac = StickController(
+        repo: repo,
+        clock: () => now,
+        reminders: sink,
+        analytics: fake,
+        allPro: true,
+      );
+      await ac.open();
+      ac.track(timerUsed(completed: true));
+      expect(fake.events, isEmpty);
+
+      await ac.setShareUsage(true);
+      ac.track(timerUsed(completed: true));
+      expect(fake.events.last, timerUsed(completed: true));
+    });
+  });
+}
+
+class _KindsWidgetSink extends NoopWidgetSink {
+  const _KindsWidgetSink(this.kinds);
+  final List<String> kinds;
+
+  @override
+  Future<List<String>> installedKinds() async => kinds;
 }

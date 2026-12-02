@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 
 import '../data/repository.dart';
 import '../config.dart';
+import '../domain/analytics_events.dart';
 import '../domain/day_clock.dart';
 import '../domain/entitlement.dart';
 import '../domain/habit_access.dart' as access;
@@ -12,6 +13,7 @@ import '../domain/habit_engine.dart';
 import '../domain/models.dart';
 import '../domain/onboarding.dart';
 import '../domain/tiers.dart';
+import '../services/analytics.dart';
 import '../services/clip_files.dart';
 import '../services/widget_bridge.dart';
 
@@ -38,12 +40,16 @@ class StickController extends ChangeNotifier {
     required ReminderSink reminders,
     ClipFiles? clipFiles,
     WidgetSink widgets = const NoopWidgetSink(),
+    Analytics analytics = const NoopAnalytics(),
+    String appVersion = 'test',
     bool allPro = allProBuild,
   }) : _repo = repo,
        _clock = clock,
        _reminders = reminders,
        _clipFiles = clipFiles,
        _widgets = widgets,
+       _analytics = analytics,
+       _appVersion = appVersion,
        _allPro = allPro;
 
   final StickRepository _repo;
@@ -51,7 +57,11 @@ class StickController extends ChangeNotifier {
   final ReminderSink _reminders;
   final ClipFiles? _clipFiles;
   final WidgetSink _widgets;
+  final Analytics _analytics;
+  final String _appVersion;
   final bool _allPro;
+  bool _analyticsStarted = false;
+  List<String> _widgetKinds = const [];
   Flags _flags = const Flags(homeStyle: HomeStyle.bigNumber);
 
   List<Habit> _habits = const [];
@@ -245,12 +255,50 @@ class StickController extends ChangeNotifier {
     }
   }
 
+  void _track(AnalyticsEvent e) {
+    if (!_flags.shareUsage) return;
+    try {
+      unawaited(
+        _analytics.track(e).catchError((Object err) {
+          debugPrint('Analytics track failed: $err');
+        }),
+      );
+    } catch (err) {
+      debugPrint('Analytics track failed: $err');
+    }
+  }
+
+  /// Fire-and-forget event tracking for UI moments (no-op while disabled).
+  void track(AnalyticsEvent e) => _track(e);
+
+  void _updateSuperProps() {
+    if (!_flags.shareUsage) return;
+    final props = <String, Object>{
+      'app_version': _appVersion,
+      'is_pro': entitlement.isPro,
+      'habit_count': _habits.where((h) => !h.archived).length,
+      'home_style': _flags.homeStyle.name,
+      'check_in_mode': _flags.checkInMode.name,
+      'widget_kinds': _widgetKinds,
+    };
+    try {
+      unawaited(
+        _analytics.setSuperProps(props).catchError((Object err) {
+          debugPrint('Analytics setSuperProps failed: $err');
+        }),
+      );
+    } catch (err) {
+      debugPrint('Analytics setSuperProps failed: $err');
+    }
+  }
+
   Future<void> _refresh() async {
     try {
       await _load();
       _loaded = true;
       await _reschedule();
       await _pushWidget();
+      _updateSuperProps();
     } finally {
       notifyListeners();
     }
@@ -285,6 +333,14 @@ class StickController extends ChangeNotifier {
     try {
       await _sweepClips(orphans: !_loaded);
       await _load();
+      if (!_analyticsStarted) {
+        _analyticsStarted = true;
+        try {
+          await _analytics.start(enabled: _flags.shareUsage);
+        } catch (e) {
+          debugPrint('Analytics start failed: $e');
+        }
+      }
       var recorded = false;
       for (final e in _homes.entries.toList()) {
         final miss = e.value.firstMissToRecord;
@@ -294,10 +350,17 @@ class StickController extends ChangeNotifier {
         }
       }
       if (recorded) await _load();
+      try {
+        _widgetKinds = (await _widgets.installedKinds()).toList()..sort();
+      } catch (e) {
+        debugPrint('Widget kinds lookup failed: $e');
+        _widgetKinds = const [];
+      }
       _loaded = true;
       _loadError = null;
       await _reschedule();
       await _pushWidget();
+      _updateSuperProps();
     } catch (e) {
       _loadError = e;
       rethrow;
@@ -606,8 +669,18 @@ class StickController extends ChangeNotifier {
   Future<void> setCheckInMode(CheckInMode m) =>
       _setFlags((f, _) => f.copyWith(checkInMode: m));
 
-  Future<void> setShareUsage(bool on) =>
-      _setFlags((f, _) => f.copyWith(shareUsage: on));
+  Future<void> setShareUsage(bool on) => _run(() async {
+    await _repo.setFlags((await _repo.flags()).copyWith(shareUsage: on));
+    try {
+      await _analytics.setEnabled(on);
+    } catch (e) {
+      debugPrint('Analytics setEnabled failed: $e');
+    }
+    await _refresh();
+    if (on) {
+      _track(settingChanged(SettingName.shareUsage, true));
+    }
+  });
 
   Future<void> markTipsSeen() =>
       _setFlags((f, _) => f.copyWith(tipsSeen: true));

@@ -30,6 +30,7 @@ class StickLifecycle extends StatefulWidget {
     this.pro,
     this.widgetLaunch,
     this.widgetClicks,
+    this.wrapApp,
   });
 
   /// The home-screen widget tap that launched the app (`stick://pro` opens
@@ -55,6 +56,7 @@ class StickLifecycle extends StatefulWidget {
   /// Payload of the notification that launched the app, or null.
   final Future<String?> Function() launchPayload;
   final ClipPlayerFactory playerFactory;
+  final Widget Function(Widget app)? wrapApp;
 
   @override
   State<StickLifecycle> createState() => _StickLifecycleState();
@@ -139,6 +141,7 @@ class _StickLifecycleState extends State<StickLifecycle>
       files: widget.files,
       showIntro: true,
       splash: widget.splash,
+      wrapApp: widget.wrapApp ?? _identity,
     );
     final pro = widget.pro;
     return StickScope(
@@ -147,3 +150,5 @@ class _StickLifecycleState extends State<StickLifecycle>
     );
   }
 }
+
+Widget _identity(Widget app) => app;

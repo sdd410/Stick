@@ -145,6 +145,12 @@ Future<void> openAddHabit(
 /// Lets a notification tap open screens without a BuildContext.
 final navigatorKey = GlobalKey<NavigatorState>();
 
+/// Keeps the [MaterialApp] element mounted across [wrapApp] wrapper swaps
+/// (for example when [PostHogWidget] mounts after async startup).
+final _materialAppKey = GlobalKey();
+
+Widget _identity(Widget app) => app;
+
 /// Bumped by a home-screen widget tap that asks for Home (the card design);
 /// the root then switches to the Home tab.
 final homeRequests = ValueNotifier<int>(0);
@@ -179,6 +185,7 @@ class StickApp extends StatelessWidget {
     this.openSystemSettings = openAppSettings,
     this.showIntro = false,
     this.splash,
+    this.wrapApp = _identity,
   });
 
   /// Lets the intro wait for Android's splash and match the icon shape.
@@ -196,20 +203,26 @@ class StickApp extends StatelessWidget {
   final ClipRecorder? recorder;
   final ClipFiles? files;
 
+  /// Wraps the root [MaterialApp] (e.g. with [PostHogWidget] in production).
+  final Widget Function(Widget app) wrapApp;
+
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      navigatorKey: navigatorKey,
-      title: 'Stick',
-      debugShowCheckedModeBanner: false,
-      theme: stickTheme(),
-      home: _Root(
-        showIntro: showIntro,
-        splash: splash,
-        recorder: recorder,
-        files: files,
-        manufacturer: manufacturer,
-        openSystemSettings: openSystemSettings,
+    return wrapApp(
+      MaterialApp(
+        key: _materialAppKey,
+        navigatorKey: navigatorKey,
+        title: 'Stick',
+        debugShowCheckedModeBanner: false,
+        theme: stickTheme(),
+        home: _Root(
+          showIntro: showIntro,
+          splash: splash,
+          recorder: recorder,
+          files: files,
+          manufacturer: manufacturer,
+          openSystemSettings: openSystemSettings,
+        ),
       ),
     );
   }

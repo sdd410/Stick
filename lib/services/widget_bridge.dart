@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:home_widget/home_widget.dart';
 
 import '../domain/daily_lines.dart';
@@ -131,6 +132,7 @@ WidgetPayload widgetPayloadFor({
 /// Where the controller sends the widget payload.
 abstract class WidgetSink {
   Future<void> push(WidgetPayload p);
+  Future<List<String>> installedKinds();
 }
 
 class NoopWidgetSink implements WidgetSink {
@@ -138,6 +140,9 @@ class NoopWidgetSink implements WidgetSink {
 
   @override
   Future<void> push(WidgetPayload p) async {}
+
+  @override
+  Future<List<String>> installedKinds() async => const [];
 }
 
 /// Android home-screen widget via the home_widget plugin (local prefs only).
@@ -156,11 +161,40 @@ class HomeWidgetSink implements WidgetSink {
     'StickCardWidgetProvider',
   ];
 
+  static const kindByProvider = {
+    'StickWidgetProvider': 'compact',
+    'StickBigWidgetProvider': 'big',
+    'StickWeekWidgetProvider': 'week',
+    'StickRingWidgetProvider': 'milestone',
+    'StickCardWidgetProvider': 'card',
+  };
+
+  /// Maps an Android `AppWidgetProvider` class name to its analytics widget
+  /// kind, or null when unknown.
+  @visibleForTesting
+  static String? kindForClassName(String? name) {
+    if (name == null || name.isEmpty) return null;
+    return kindByProvider[name.split('.').last];
+  }
+
   @override
   Future<void> push(WidgetPayload p) async {
     await HomeWidget.saveWidgetData<String>(dataKey, p.encode());
     for (final name in androidNames) {
       await HomeWidget.updateWidget(androidName: name);
+    }
+  }
+
+  @override
+  Future<List<String>> installedKinds() async {
+    try {
+      final widgets = await HomeWidget.getInstalledWidgets();
+      return {for (final w in widgets) ?kindForClassName(w.androidClassName)}
+          .toList()
+        ..sort();
+    } catch (e) {
+      debugPrint('Widget installedKinds failed: $e');
+      return const [];
     }
   }
 }

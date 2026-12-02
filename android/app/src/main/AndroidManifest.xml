@@ -8,9 +8,7 @@
          feature; Stick needs neither. -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove"/>
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" tools:node="remove"/>
-    <!-- Play Billing's telemetry library (datatransport) merges INTERNET.
-         Stick never goes online: billing talks to the Play Store app. -->
-    <uses-permission android:name="android.permission.INTERNET" tools:node="remove"/>
+    <uses-permission android:name="android.permission.INTERNET"/>
     <!-- home_widget brings WorkManager, which merges FOREGROUND_SERVICE for
          long-running work. Stick only draws the widget from local prefs. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove"/>
@@ -131,6 +129,9 @@
                 <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>
             </intent-filter>
         </receiver>
+        <meta-data
+            android:name="com.posthog.posthog.AUTO_INIT"
+            android:value="false" />
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
