@@ -5,7 +5,8 @@ import 'package:path/path.dart' as p;
 
 import '../data/repository.dart';
 import '../config.dart';
-import '../domain/analytics_events.dart';
+import '../domain/analytics_events.dart' hide freshStart;
+import '../domain/analytics_events.dart' as events show freshStart;
 import '../domain/day_clock.dart';
 import '../domain/entitlement.dart';
 import '../domain/habit_access.dart' as access;
@@ -61,6 +62,7 @@ class StickController extends ChangeNotifier {
   final String _appVersion;
   final bool _allPro;
   bool _analyticsStarted = false;
+  final Set<(int, DayKey)> _shownRescues = {};
   List<String> _widgetKinds = const [];
   Flags _flags = const Flags(homeStyle: HomeStyle.bigNumber);
 
@@ -342,10 +344,12 @@ class StickController extends ChangeNotifier {
         }
       }
       var recorded = false;
+      final learnedMisses = <int>[];
       for (final e in _homes.entries.toList()) {
         final miss = e.value.firstMissToRecord;
         if (miss != null) {
           await _repo.recordFirstMiss(e.key, miss);
+          learnedMisses.add(miss);
           recorded = true;
         }
       }
@@ -361,6 +365,20 @@ class StickController extends ChangeNotifier {
       await _reschedule();
       await _pushWidget();
       _updateSuperProps();
+      for (final miss in learnedMisses) {
+        _track(quitDayLearned(miss));
+      }
+      final day = _today;
+      for (final e in _homes.entries) {
+        final h = e.value;
+        if (h.rescue != RescueReason.none &&
+            _flags.shareUsage &&
+            _shownRescues.add((e.key, day))) {
+          _track(
+            rescueShown(h.rescue, day: h.dayNumber, attempt: h.attemptNumber),
+          );
+        }
+      }
     } catch (e) {
       _loadError = e;
       rethrow;
@@ -463,6 +481,7 @@ class StickController extends ChangeNotifier {
     String? templateId,
     QuitDayAnswer? quizQuitDay,
     QuitReason? quizReason,
+    bool shortFlow = false,
   }) => _run(() async {
     final now = _clock();
     final t = tiny?.trim();
@@ -482,6 +501,15 @@ class StickController extends ChangeNotifier {
       dayKeyOf(now),
     );
     await _refresh();
+    _track(
+      habitCreated(
+        templateId: templateId,
+        quizQuitDay: quizQuitDay,
+        quizReason: quizReason,
+        reminderMinutes: reminderMinutes,
+        shortFlow: shortFlow,
+      ),
+    );
   });
 
   /// Fresh start on one habit while others exist: a new habit (set up by
@@ -499,6 +527,7 @@ class StickController extends ChangeNotifier {
     String? templateId,
     QuitDayAnswer? quizQuitDay,
     QuitReason? quizReason,
+    bool shortFlow = false,
   }) => _run(() async {
     final wasFreeUsable = !entitlement.isPro && usableHabitIds.contains(oldId);
     final now = _clock();
@@ -532,6 +561,17 @@ class StickController extends ChangeNotifier {
     _viewing = id;
     await _refresh();
     if (id != null && canCheckIn(id)) _viewing = null;
+    if (id != null) {
+      _track(
+        habitCreated(
+          templateId: templateId,
+          quizQuitDay: quizQuitDay,
+          quizReason: quizReason,
+          reminderMinutes: reminderMinutes,
+          shortFlow: shortFlow,
+        ),
+      );
+    }
   });
 
   /// Edits the habit after setup. Changing the reminder time re-plans the
@@ -544,6 +584,7 @@ class StickController extends ChangeNotifier {
   }) => _run(() async {
     final s = snapshot;
     if (s == null || _selectedReadOnly) return;
+    final reminderChanged = s.habit.reminderMinutes != reminderMinutes;
     final t = tiny?.trim();
     await _repo.updateHabit(
       s.habit.copyWith(
@@ -554,44 +595,61 @@ class StickController extends ChangeNotifier {
       ),
     );
     await _refresh();
+    if (reminderChanged) {
+      _track(settingChanged(SettingName.reminderTime, reminderMinutes ~/ 60));
+    }
   });
 
-  Future<bool> requestNotificationPermission() =>
-      _reminders.requestPermission();
+  Future<bool> requestNotificationPermission() async {
+    final granted = await _reminders.requestPermission();
+    _track(notificationPermission(granted: granted));
+    return granted;
+  }
 
   Future<void> checkIn() => _run(() async {
     final s = snapshot;
     final h = home;
     if (s == null || h == null || !canCheckIn(s.habit.id)) return;
-    await _repo.checkIn(
+    final ok = await _repo.checkIn(
       s.habit.id,
       _today,
       tiny: h.rescue != RescueReason.none,
     );
     await _refresh();
+    if (!ok) return;
+    _track(checkedIn(day: h.dayNumber, attempt: h.attemptNumber));
+    if (h.rescue != RescueReason.none) {
+      _track(rescueAction(RescueActionKind.checkIn, day: h.dayNumber));
+    }
   });
 
   Future<void> pickBackUp() => _run(() async {
     final s = snapshot;
-    if (s == null || _selectedReadOnly) return;
+    final h = home;
+    if (s == null || h == null || _selectedReadOnly) return;
     await _repo.pickBackUp(s.habit.id, _today);
     await _refresh();
+    _track(rescueAction(RescueActionKind.pickBackUp, day: h.dayNumber));
   });
 
   Future<void> resetAttempt() => _run(() async {
     final s = snapshot;
-    if (s == null || _selectedReadOnly) return;
+    final h = home;
+    if (s == null || h == null || _selectedReadOnly) return;
     await _repo.resetAttempt(s.habit.id, _today);
     await _refresh();
+    _track(rescueAction(RescueActionKind.reset, day: h.dayNumber));
   });
 
   Future<void> freshStart({required bool keepClips}) => _run(() async {
     final s = snapshot;
-    if (s == null) return;
+    final h = home;
+    if (s == null || h == null) return;
     final paths = await _repo.freshStart(s.habit.id, keepClips: keepClips);
     final files = _clipFiles;
     await _deleteFiles(files == null ? paths : paths.map(files.resolve));
     await _refresh();
+    _track(events.freshStart(keepClips: keepClips, dayReached: h.dayNumber));
   });
 
   Future<void> _deleteFiles(Iterable<String> paths) async {
@@ -628,6 +686,7 @@ class StickController extends ChangeNotifier {
           attempt: h.attemptNumber,
         );
         await _refresh();
+        _track(clipRecorded(type, durationMs: durationMs));
       });
 
   Future<void> deleteClip(int id) => _run(() async {
@@ -639,17 +698,21 @@ class StickController extends ChangeNotifier {
 
   Future<void> markWallSeen() => _run(() async {
     final s = snapshot;
-    if (s == null) return;
+    final h = home;
+    if (s == null || h == null) return;
     await _repo.markWallCelebrated(s.habit.id, s.current.number);
     await _refresh();
+    _track(wallPassed(h.quitTarget));
   });
 
   /// The day-14 share card was shown for the selected habit; never again.
   Future<void> markDayFourteenSeen() => _run(() async {
     final s = snapshot;
-    if (s == null) return;
+    final h = home;
+    if (s == null || h == null) return;
     await _repo.updateHabit(s.habit.copyWith(dayFourteenShown: true));
     await _refresh();
+    _track(dayFourteenReached(h.attemptNumber));
   });
 
   Future<void> markWeeklyReplaySeen() => _run(() async {
@@ -663,11 +726,17 @@ class StickController extends ChangeNotifier {
 
   bool get shareUsage => _flags.shareUsage;
 
-  Future<void> setHomeStyle(HomeStyle s) =>
-      _setFlags((f, _) => f.copyWith(homeStyle: s));
+  Future<void> setHomeStyle(HomeStyle s) => _setFlags(
+    (f, _) => f.copyWith(homeStyle: s),
+    event: (f) =>
+        f.homeStyle != s ? settingChanged(SettingName.homeStyle, s) : null,
+  );
 
-  Future<void> setCheckInMode(CheckInMode m) =>
-      _setFlags((f, _) => f.copyWith(checkInMode: m));
+  Future<void> setCheckInMode(CheckInMode m) => _setFlags(
+    (f, _) => f.copyWith(checkInMode: m),
+    event: (f) =>
+        f.checkInMode != m ? settingChanged(SettingName.checkInMode, m) : null,
+  );
 
   Future<void> setShareUsage(bool on) => _run(() async {
     await _repo.setFlags((await _repo.flags()).copyWith(shareUsage: on));
@@ -685,11 +754,15 @@ class StickController extends ChangeNotifier {
   Future<void> markTipsSeen() =>
       _setFlags((f, _) => f.copyWith(tipsSeen: true));
 
-  Future<void> _setFlags(Flags Function(Flags, HomeState?) change) =>
-      _run(() async {
-        final s = snapshot;
-        if (s == null) return;
-        await _repo.setFlags(change(s.flags, home));
-        await _refresh();
-      });
+  Future<void> _setFlags(
+    Flags Function(Flags, HomeState?) change, {
+    AnalyticsEvent? Function(Flags before)? event,
+  }) => _run(() async {
+    final s = snapshot;
+    if (s == null) return;
+    final e = event?.call(s.flags);
+    await _repo.setFlags(change(s.flags, home));
+    await _refresh();
+    if (e != null) _track(e);
+  });
 }

@@ -134,6 +134,7 @@ class _SetupFlowState extends State<SetupFlow> {
     final controller = StickScope.of(context);
     setState(() => _busy = true);
     try {
+      final shortFlow = identical(_steps, _shortSteps);
       final replacing = widget.replacing;
       if (replacing != null) {
         await controller.replaceHabit(
@@ -147,6 +148,7 @@ class _SetupFlowState extends State<SetupFlow> {
           templateId: habit.templateId,
           quizQuitDay: _quitDay,
           quizReason: _reason,
+          shortFlow: shortFlow,
         );
       } else {
         await controller.createHabit(
@@ -158,6 +160,7 @@ class _SetupFlowState extends State<SetupFlow> {
           templateId: habit.templateId,
           quizQuitDay: _quitDay,
           quizReason: _reason,
+          shortFlow: shortFlow,
         );
       }
       if (record) await widget.onRecordFirstClip?.call();
