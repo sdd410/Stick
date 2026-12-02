@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../app.dart' show openTalkToDeveloper;
 import '../../controller/pro_scope.dart';
 import '../../controller/stick_scope.dart';
+import '../../domain/analytics_events.dart';
 import '../../domain/entitlement.dart';
 import '../../domain/tiers.dart';
 import '../../services/contact.dart';
@@ -63,6 +64,7 @@ class _ProScreenState extends State<ProScreen> {
     final pro = ProScope.of(context);
     // Not during build: loading notifies listeners.
     scheduleMicrotask(pro.loadOffers);
+    StickScope.of(context).track(paywallViewed(widget.highlight));
   }
 
   /// The plans this user can still buy, in display order.

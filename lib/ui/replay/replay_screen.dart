@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../controller/stick_scope.dart';
+import '../../domain/analytics_events.dart';
 import '../../domain/models.dart';
 import '../../services/clip_files.dart';
 import '../../theme.dart';
@@ -13,12 +15,14 @@ class ReplayScreen extends StatefulWidget {
     super.key,
     required this.clips,
     required this.files,
+    required this.source,
     this.headline,
     this.playerFactory = videoPlayerClipPlayer,
   });
 
   final List<Clip> clips;
   final ClipFiles files;
+  final ReplaySource source;
   final String? headline;
   final ClipPlayerFactory playerFactory;
 
@@ -39,12 +43,23 @@ class _ReplayScreenState extends State<ReplayScreen>
   StreamSubscription<void>? _sub;
   // Bumped on every navigation so a slow load of an older clip is dropped.
   int _gen = 0;
+  bool _tracked = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _filter();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_tracked) return;
+    _tracked = true;
+    if (widget.clips.isNotEmpty) {
+      StickScope.of(context).track(replayPlayed(widget.source));
+    }
   }
 
   Future<void> _filter() async {

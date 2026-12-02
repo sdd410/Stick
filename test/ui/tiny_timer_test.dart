@@ -7,33 +7,52 @@ import 'package:stick/controller/stick_controller.dart';
 import 'package:stick/controller/stick_scope.dart';
 import 'package:stick/data/database.dart' as db_;
 import 'package:stick/data/repository.dart';
+import 'package:stick/domain/analytics_events.dart';
+import 'package:stick/services/analytics.dart';
 import 'package:stick/theme.dart';
 import 'package:stick/ui/timer/tiny_timer_screen.dart';
+
+import '../support/fake_analytics.dart';
 
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
   late int completed;
 
-  Future<void> pumpTimer(WidgetTester t) async {
+  Future<void> pumpTimer(
+    WidgetTester t, {
+    Analytics analytics = const NoopAnalytics(),
+  }) async {
     completed = 0;
+    final db = db_.StickDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final c = StickController(
+      repo: StickRepository(db),
+      clock: () => DateTime(2026, 11, 20, 12),
+      reminders: NoopReminderSink(),
+      analytics: analytics,
+    );
+    await t.runAsync(c.open);
     await t.pumpWidget(
-      MaterialApp(
-        theme: stickTheme(),
-        home: Builder(
-          builder: (context) => Scaffold(
-            body: Center(
-              child: TextButton(
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => TinyTimerScreen(
-                      emoji: '🚶',
-                      name: 'Walk',
-                      tinyText: 'Put on your shoes',
-                      onComplete: () async => completed++,
+      StickScope(
+        controller: c,
+        child: MaterialApp(
+          theme: stickTheme(),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: TextButton(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => TinyTimerScreen(
+                        emoji: '🚶',
+                        name: 'Walk',
+                        tinyText: 'Put on your shoes',
+                        onComplete: () async => completed++,
+                      ),
                     ),
                   ),
+                  child: const Text('open'),
                 ),
-                child: const Text('open'),
               ),
             ),
           ),
@@ -126,5 +145,32 @@ void main() {
     expect(c.home!.checkedInToday, isTrue);
     // Day 3 → 4 through the timer still gets the wall screen.
     expect(find.text('Day 4.'), findsOneWidget);
+  });
+
+  testWidgets('completing timer tracks timer_used {completed: true} once', (
+    t,
+  ) async {
+    final analytics = FakeAnalytics();
+    await pumpTimer(t, analytics: analytics);
+    await t.pump(const Duration(minutes: 2, seconds: 1));
+    await t.pumpAndSettle();
+    expect(analytics.events, [timerUsed(completed: true)]);
+    for (final e in analytics.events) {
+      expect(propsAreSafe(e.props), isTrue, reason: '$e');
+    }
+  });
+
+  testWidgets('leaving timer early tracks timer_used {completed: false}', (
+    t,
+  ) async {
+    final analytics = FakeAnalytics();
+    await pumpTimer(t, analytics: analytics);
+    await t.pump(const Duration(seconds: 10));
+    await t.pageBack();
+    await t.pumpAndSettle();
+    expect(analytics.events, [timerUsed(completed: false)]);
+    for (final e in analytics.events) {
+      expect(propsAreSafe(e.props), isTrue, reason: '$e');
+    }
   });
 }

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../controller/stick_controller.dart';
+import '../domain/analytics_events.dart';
 import '../domain/entitlement.dart';
 import 'purchase_store.dart';
 
@@ -141,6 +142,14 @@ class ProService extends ChangeNotifier {
         _pending = false;
         _buyingLifetimeWhileSubscribed = false;
         notifyListeners();
+        _controller.track(
+          purchase(
+            u.plan,
+            u.outcome == PurchaseOutcome.canceled
+                ? PurchaseResult.cancelled
+                : PurchaseResult.error,
+          ),
+        );
       case PurchaseOutcome.purchased:
         _pending = false;
         final note =
@@ -149,6 +158,7 @@ class ProService extends ChangeNotifier {
         _buyingLifetimeWhileSubscribed = false;
         notifyListeners();
         await _afterPurchase(u.plan);
+        _controller.track(purchase(u.plan, PurchaseResult.success));
         if (note) _lifetimeWhileSubscribed = true;
         notifyListeners();
     }

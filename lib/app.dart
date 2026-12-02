@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'controller/stick_scope.dart';
+import 'domain/analytics_events.dart';
 import 'domain/battery_tip.dart';
 import 'domain/habit_access.dart';
 import 'services/clip_files.dart';
@@ -36,6 +37,7 @@ import 'ui/timer/tiny_timer_screen.dart';
 Future<void> openReplay(
   BuildContext context, {
   required ClipFiles files,
+  required ReplaySource source,
   String? headline,
   List<Clip>? clips,
   ClipPlayerFactory playerFactory = videoPlayerClipPlayer,
@@ -49,6 +51,7 @@ Future<void> openReplay(
       builder: (_) => ReplayScreen(
         clips: chosen,
         files: files,
+        source: source,
         headline: headline,
         playerFactory: playerFactory,
       ),
@@ -113,6 +116,7 @@ Future<void> openAddHabit(
               : (clip) => openReplay(
                   ctx,
                   files: files,
+                  source: ReplaySource.list,
                   clips: [clip],
                   headline: nudgeReplayHeadline,
                 ),
@@ -173,7 +177,12 @@ Future<void> openReplayFromNotification(
     await c.selectHabit(habitId);
   }
   if (!ctx.mounted) return;
-  await openReplay(ctx, files: files, playerFactory: playerFactory);
+  await openReplay(
+    ctx,
+    files: files,
+    source: ReplaySource.notification,
+    playerFactory: playerFactory,
+  );
 }
 
 class StickApp extends StatelessWidget {
@@ -371,8 +380,8 @@ class _RootState extends State<_Root> {
     // A read-only habit takes no new messages.
     final selected = c.selectedHabitId;
     final canAdd = _canRecord && (selected == null || !c.isReadOnly(selected));
-    void replay() {
-      if (files != null) openReplay(context, files: files);
+    void replay(ReplaySource source) {
+      if (files != null) openReplay(context, files: files, source: source);
     }
 
     return HomeShell(
@@ -383,18 +392,25 @@ class _RootState extends State<_Root> {
             _once('history', () => openHistory(context, habitId: selected)),
         onOpenTimer: _openTimer,
         onAddMessage: canAdd ? _openRecord : null,
-        onPlayReplay: files == null ? null : replay,
+        onPlayReplay: files == null ? null : () => replay(ReplaySource.home),
       ),
       progress: ProgressScreen(
-        onOpenReplay: files == null ? null : replay,
+        onOpenReplay: files == null ? null : () => replay(ReplaySource.home),
         onOpenHistory: () => _once('history', () => openHistory(context)),
         onBack: () => _tab.value = 0,
       ),
       messages: ClipListScreen(
         onPlay: (clip) {
-          if (files != null) openReplay(context, files: files, clips: [clip]);
+          if (files != null) {
+            openReplay(
+              context,
+              files: files,
+              source: ReplaySource.list,
+              clips: [clip],
+            );
+          }
         },
-        onPlayAll: files == null ? null : replay,
+        onPlayAll: files == null ? null : () => replay(ReplaySource.list),
         onAddMessage: canAdd ? _openRecord : null,
       ),
       settings: SettingsScreen(
@@ -402,8 +418,12 @@ class _RootState extends State<_Root> {
         openSystemSettings: widget.openSystemSettings,
         onPlayReplay: files == null
             ? null
-            : (headline) =>
-                  openReplay(context, files: files, headline: headline),
+            : (headline) => openReplay(
+                context,
+                files: files,
+                source: ReplaySource.home,
+                headline: headline,
+              ),
         files: files,
         onRecordFirstClip: _canRecord ? _openRecord : null,
         onShowHome: () => _tab.value = 0,

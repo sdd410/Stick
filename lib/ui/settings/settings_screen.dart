@@ -330,6 +330,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
               onSelectionChanged: (s) => c.setCheckInMode(s.first),
             ),
           ),
+          const SizedBox(height: 8),
+          SwitchListTile(
+            title: const Text('Share anonymous usage'),
+            subtitle: const Text(
+              'Counts and masked screen replays. Never your habit, notes or clips.',
+            ),
+            value: c.shareUsage,
+            onChanged: (v) => c.setShareUsage(v),
+          ),
           if (_tip != null)
             Padding(
               padding: const EdgeInsets.all(16),

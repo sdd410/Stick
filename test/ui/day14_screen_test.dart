@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
@@ -7,16 +9,25 @@ import 'package:stick/controller/stick_controller.dart';
 import 'package:stick/controller/stick_scope.dart';
 import 'package:stick/data/database.dart' as db_;
 import 'package:stick/data/repository.dart';
+import 'package:stick/domain/analytics_events.dart';
 import 'package:stick/domain/models.dart';
 import 'package:stick/domain/share_card.dart';
 import 'package:stick/services/share_service.dart';
 import 'package:stick/theme.dart';
 import 'package:stick/ui/celebration/day14_screen.dart';
 
+import '../support/fake_analytics.dart';
 import '../support/fake_share_service.dart';
 
+class _ThrowingShareService extends FakeShareService {
+  @override
+  Future<void> share(File png, String caption) async {
+    throw StateError('share failed');
+  }
+}
+
 class SeenController extends StickController {
-  SeenController(db_.StickDatabase db)
+  SeenController(db_.StickDatabase db, {super.analytics})
     : super(
         repo: StickRepository(db),
         clock: () => DateTime(2026, 11, 20, 12),
@@ -153,5 +164,29 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byType(Day14Screen), findsNothing);
     expect(c.seen, 1);
+  });
+
+  testWidgets('sharing tracks share_card_shared {kind: day14}', (t) async {
+    final analytics = FakeAnalytics();
+    c = SeenController(db, analytics: analytics);
+    await t.runAsync(c.open);
+    await pump(t);
+    await t.tap(find.text('Share to Instagram'));
+    await t.pumpAndSettle();
+    expect(analytics.events, [shareCardShared(ShareKind.day14)]);
+    for (final e in analytics.events) {
+      expect(propsAreSafe(e.props), isTrue, reason: '$e');
+    }
+  });
+
+  testWidgets('share error does not track share_card_shared', (t) async {
+    final analytics = FakeAnalytics();
+    c = SeenController(db, analytics: analytics);
+    await t.runAsync(c.open);
+    service = _ThrowingShareService();
+    await pump(t);
+    await t.tap(find.text('Share to Instagram'));
+    await t.pumpAndSettle();
+    expect(analytics.events, isEmpty);
   });
 }
