@@ -566,7 +566,7 @@ void main() {
   test('upgrading from an unknown schema version fails loudly', () async {
     final strategy = db.migration;
     expect(
-      () => strategy.onUpgrade(Migrator(db), 3, 4),
+      () => strategy.onUpgrade(Migrator(db), 4, 5),
       throwsA(isA<UnsupportedError>()),
     );
   });
@@ -578,6 +578,24 @@ void main() {
       const Flags(homeStyle: HomeStyle.bigNumber, shareUsage: false),
     );
     expect((await repo.flags()).shareUsage, isFalse);
+  });
+
+  test('flags round-trip analyticsId and analyticsResetPending', () async {
+    await repo.setFlags(
+      const Flags(
+        homeStyle: HomeStyle.bigNumber,
+        analyticsId: 'abc',
+        analyticsResetPending: true,
+      ),
+    );
+    final saved = await repo.flags();
+    expect(saved.analyticsId, 'abc');
+    expect(saved.analyticsResetPending, isTrue);
+
+    await repo.setFlags(saved.copyWith(analyticsId: null));
+    final cleared = await repo.flags();
+    expect(cleared.analyticsId, isNull);
+    expect(cleared.analyticsResetPending, isTrue);
   });
 
   test('resetAttempt clears only that habit\'s weekly replay marker', () async {

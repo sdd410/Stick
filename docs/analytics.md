@@ -65,3 +65,33 @@ All events and property builders live in `lib/domain/analytics_events.dart`. Lif
 | `setting_changed` | `setting` (`homeStyle`, `checkInMode`, `reminderTime`, `shareUsage`), `value` (enum name, bool, or int) |
 
 Weekly replay opened from Home is logged with `source: home`.
+
+## Handling a deletion request
+
+Users can request deletion from **Settings → Delete my usage data**, which opens an email containing their anonymous PostHog ID (`<ID>`). After the email app opens, Stick clears the stored ID and starts a new anonymous ID so the deleted ID is never reused.
+
+You will need a PostHog personal API key with **person write** scope (`<PERSONAL_API_KEY>`), your project ID (`<PROJECT_ID>`), and the project key (`<PROJECT_KEY>`). Never commit a personal API key or real project key into the repo—always keep placeholders only.
+
+1. **Create a person profile and link past anonymous events** by sending a `$set` capture event:
+   ```bash
+   curl -X POST https://eu.i.posthog.com/i/v0/e/ \
+     -H 'Content-Type: application/json' \
+     -d '{"api_key":"<PROJECT_KEY>","event":"$set","distinct_id":"<ID>","properties":{"$set":{"deletion_requested":true}}}'
+   ```
+   This creates a person profile for `<ID>` and links the earlier anonymous events to it.
+2. **Check the person exists** via the persons API:
+   ```bash
+   curl -H 'Authorization: Bearer <PERSONAL_API_KEY>' \
+     'https://eu.posthog.com/api/projects/<PROJECT_ID>/persons/?distinct_id=<ID>'
+   ```
+   If `results` is empty, wait a minute for ingestion to finish and retry.
+3. **Bulk delete the person and their events:**
+   ```bash
+   curl -X POST \
+     -H 'Authorization: Bearer <PERSONAL_API_KEY>' \
+     -H 'Content-Type: application/json' \
+     'https://eu.posthog.com/api/projects/<PROJECT_ID>/persons/bulk_delete/' \
+     -d '{"distinct_ids":["<ID>"],"delete_events":true}'
+   ```
+   Deletion is asynchronous in PostHog.
+4. **Reply to the user's email** confirming deletion (the promise is deletion within 30 days).
