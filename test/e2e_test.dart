@@ -174,6 +174,8 @@ void main() {
     await t.tap(find.byIcon(Icons.settings_outlined));
     await t.pumpAndSettle();
     await t.scrollUntilVisible(find.text('Reset'), 200);
+    await t.ensureVisible(find.text('Reset'));
+    await t.pump();
     await t.tap(find.text('Reset'));
     await t.pumpAndSettle();
     await t.tap(find.text('Start new attempt'));

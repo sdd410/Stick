@@ -331,6 +331,29 @@ class StickController extends ChangeNotifier {
     }
   }
 
+  Future<void> _syncUsageId() async {
+    if (!_flags.shareUsage) return;
+    try {
+      final pending = _flags.analyticsResetPending;
+      if (pending) {
+        await _analytics.resetId();
+      }
+      final id = await _analytics.anonymousId();
+      if (id != null &&
+          id.isNotEmpty &&
+          (id != _flags.analyticsId || pending)) {
+        final next = (await _repo.flags()).copyWith(
+          analyticsId: id,
+          analyticsResetPending: false,
+        );
+        await _repo.setFlags(next);
+        _flags = next;
+      }
+    } catch (e) {
+      debugPrint('Analytics id sync failed: $e');
+    }
+  }
+
   Future<void> open() => _run(() async {
     try {
       await _sweepClips(orphans: !_loaded);
@@ -339,6 +362,9 @@ class StickController extends ChangeNotifier {
         _analyticsStarted = true;
         try {
           await _analytics.start(enabled: _flags.shareUsage);
+          if (_flags.shareUsage) {
+            await _syncUsageId();
+          }
         } catch (e) {
           debugPrint('Analytics start failed: $e');
         }
@@ -725,6 +751,7 @@ class StickController extends ChangeNotifier {
   });
 
   bool get shareUsage => _flags.shareUsage;
+  String? get usageId => _flags.analyticsId;
 
   Future<void> setHomeStyle(HomeStyle s) => _setFlags(
     (f, _) => f.copyWith(homeStyle: s),
@@ -739,15 +766,43 @@ class StickController extends ChangeNotifier {
   );
 
   Future<void> setShareUsage(bool on) => _run(() async {
-    await _repo.setFlags((await _repo.flags()).copyWith(shareUsage: on));
+    final next = (await _repo.flags()).copyWith(shareUsage: on);
+    await _repo.setFlags(next);
+    _flags = next;
+    var enabledOk = false;
     try {
       await _analytics.setEnabled(on);
+      enabledOk = true;
     } catch (e) {
       debugPrint('Analytics setEnabled failed: $e');
+    }
+    if (on && enabledOk) {
+      await _syncUsageId();
     }
     await _refresh();
     if (on) {
       _track(settingChanged(SettingName.shareUsage, true));
+    }
+  });
+
+  /// Records a usage-data deletion request after the email app opens.
+  /// Clears the stored ID and marks a reset pending, then resets immediately
+  /// if sharing is on (or defers until sharing is next enabled). Never throws.
+  Future<void> usageDeletionRequested() => _run(() async {
+    try {
+      await _repo.setFlags(
+        (await _repo.flags()).copyWith(
+          analyticsId: null,
+          analyticsResetPending: true,
+        ),
+      );
+      _flags = await _repo.flags();
+      if (_flags.shareUsage) {
+        await _syncUsageId();
+      }
+      await _refresh();
+    } catch (e) {
+      debugPrint('Analytics deletion request failed: $e');
     }
   });
 

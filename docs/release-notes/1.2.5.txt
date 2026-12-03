@@ -1,0 +1,2 @@
+New in 1.2.5:
+• Ask for your anonymous usage data to be deleted: Settings → Delete my usage data.

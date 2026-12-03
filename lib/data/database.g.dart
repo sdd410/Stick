@@ -2393,6 +2393,32 @@ class $FlagsTable extends Flags with TableInfo<$FlagsTable, Flag> {
     ),
     defaultValue: const Constant(true),
   );
+  static const VerificationMeta _analyticsIdMeta = const VerificationMeta(
+    'analyticsId',
+  );
+  @override
+  late final GeneratedColumn<String> analyticsId = GeneratedColumn<String>(
+    'analytics_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _analyticsResetPendingMeta =
+      const VerificationMeta('analyticsResetPending');
+  @override
+  late final GeneratedColumn<bool> analyticsResetPending =
+      GeneratedColumn<bool>(
+        'analytics_reset_pending',
+        aliasedName,
+        false,
+        type: DriftSqlType.bool,
+        requiredDuringInsert: false,
+        defaultConstraints: GeneratedColumn.constraintIsAlways(
+          'CHECK ("analytics_reset_pending" IN (0, 1))',
+        ),
+        defaultValue: const Constant(false),
+      );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -2405,6 +2431,8 @@ class $FlagsTable extends Flags with TableInfo<$FlagsTable, Flag> {
     proSource,
     proCheckedAt,
     shareUsage,
+    analyticsId,
+    analyticsResetPending,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -2469,6 +2497,24 @@ class $FlagsTable extends Flags with TableInfo<$FlagsTable, Flag> {
         shareUsage.isAcceptableOrUnknown(data['share_usage']!, _shareUsageMeta),
       );
     }
+    if (data.containsKey('analytics_id')) {
+      context.handle(
+        _analyticsIdMeta,
+        analyticsId.isAcceptableOrUnknown(
+          data['analytics_id']!,
+          _analyticsIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('analytics_reset_pending')) {
+      context.handle(
+        _analyticsResetPendingMeta,
+        analyticsResetPending.isAcceptableOrUnknown(
+          data['analytics_reset_pending']!,
+          _analyticsResetPendingMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -2524,6 +2570,14 @@ class $FlagsTable extends Flags with TableInfo<$FlagsTable, Flag> {
         DriftSqlType.bool,
         data['${effectivePrefix}share_usage'],
       )!,
+      analyticsId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}analytics_id'],
+      ),
+      analyticsResetPending: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}analytics_reset_pending'],
+      )!,
     );
   }
 
@@ -2553,6 +2607,8 @@ class Flag extends DataClass implements Insertable<Flag> {
   final ProSource? proSource;
   final DateTime? proCheckedAt;
   final bool shareUsage;
+  final String? analyticsId;
+  final bool analyticsResetPending;
   const Flag({
     required this.id,
     required this.homeStyle,
@@ -2564,6 +2620,8 @@ class Flag extends DataClass implements Insertable<Flag> {
     this.proSource,
     this.proCheckedAt,
     required this.shareUsage,
+    this.analyticsId,
+    required this.analyticsResetPending,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2596,6 +2654,10 @@ class Flag extends DataClass implements Insertable<Flag> {
       map['pro_checked_at'] = Variable<DateTime>(proCheckedAt);
     }
     map['share_usage'] = Variable<bool>(shareUsage);
+    if (!nullToAbsent || analyticsId != null) {
+      map['analytics_id'] = Variable<String>(analyticsId);
+    }
+    map['analytics_reset_pending'] = Variable<bool>(analyticsResetPending);
     return map;
   }
 
@@ -2619,6 +2681,10 @@ class Flag extends DataClass implements Insertable<Flag> {
           ? const Value.absent()
           : Value(proCheckedAt),
       shareUsage: Value(shareUsage),
+      analyticsId: analyticsId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(analyticsId),
+      analyticsResetPending: Value(analyticsResetPending),
     );
   }
 
@@ -2644,6 +2710,10 @@ class Flag extends DataClass implements Insertable<Flag> {
       ),
       proCheckedAt: serializer.fromJson<DateTime?>(json['proCheckedAt']),
       shareUsage: serializer.fromJson<bool>(json['shareUsage']),
+      analyticsId: serializer.fromJson<String?>(json['analyticsId']),
+      analyticsResetPending: serializer.fromJson<bool>(
+        json['analyticsResetPending'],
+      ),
     );
   }
   @override
@@ -2666,6 +2736,8 @@ class Flag extends DataClass implements Insertable<Flag> {
       ),
       'proCheckedAt': serializer.toJson<DateTime?>(proCheckedAt),
       'shareUsage': serializer.toJson<bool>(shareUsage),
+      'analyticsId': serializer.toJson<String?>(analyticsId),
+      'analyticsResetPending': serializer.toJson<bool>(analyticsResetPending),
     };
   }
 
@@ -2680,6 +2752,8 @@ class Flag extends DataClass implements Insertable<Flag> {
     Value<ProSource?> proSource = const Value.absent(),
     Value<DateTime?> proCheckedAt = const Value.absent(),
     bool? shareUsage,
+    Value<String?> analyticsId = const Value.absent(),
+    bool? analyticsResetPending,
   }) => Flag(
     id: id ?? this.id,
     homeStyle: homeStyle ?? this.homeStyle,
@@ -2693,6 +2767,8 @@ class Flag extends DataClass implements Insertable<Flag> {
     proSource: proSource.present ? proSource.value : this.proSource,
     proCheckedAt: proCheckedAt.present ? proCheckedAt.value : this.proCheckedAt,
     shareUsage: shareUsage ?? this.shareUsage,
+    analyticsId: analyticsId.present ? analyticsId.value : this.analyticsId,
+    analyticsResetPending: analyticsResetPending ?? this.analyticsResetPending,
   );
   Flag copyWithCompanion(FlagsCompanion data) {
     return Flag(
@@ -2718,6 +2794,12 @@ class Flag extends DataClass implements Insertable<Flag> {
       shareUsage: data.shareUsage.present
           ? data.shareUsage.value
           : this.shareUsage,
+      analyticsId: data.analyticsId.present
+          ? data.analyticsId.value
+          : this.analyticsId,
+      analyticsResetPending: data.analyticsResetPending.present
+          ? data.analyticsResetPending.value
+          : this.analyticsResetPending,
     );
   }
 
@@ -2733,7 +2815,9 @@ class Flag extends DataClass implements Insertable<Flag> {
           ..write('freeSwitchUsed: $freeSwitchUsed, ')
           ..write('proSource: $proSource, ')
           ..write('proCheckedAt: $proCheckedAt, ')
-          ..write('shareUsage: $shareUsage')
+          ..write('shareUsage: $shareUsage, ')
+          ..write('analyticsId: $analyticsId, ')
+          ..write('analyticsResetPending: $analyticsResetPending')
           ..write(')'))
         .toString();
   }
@@ -2750,6 +2834,8 @@ class Flag extends DataClass implements Insertable<Flag> {
     proSource,
     proCheckedAt,
     shareUsage,
+    analyticsId,
+    analyticsResetPending,
   );
   @override
   bool operator ==(Object other) =>
@@ -2764,7 +2850,9 @@ class Flag extends DataClass implements Insertable<Flag> {
           other.freeSwitchUsed == this.freeSwitchUsed &&
           other.proSource == this.proSource &&
           other.proCheckedAt == this.proCheckedAt &&
-          other.shareUsage == this.shareUsage);
+          other.shareUsage == this.shareUsage &&
+          other.analyticsId == this.analyticsId &&
+          other.analyticsResetPending == this.analyticsResetPending);
 }
 
 class FlagsCompanion extends UpdateCompanion<Flag> {
@@ -2778,6 +2866,8 @@ class FlagsCompanion extends UpdateCompanion<Flag> {
   final Value<ProSource?> proSource;
   final Value<DateTime?> proCheckedAt;
   final Value<bool> shareUsage;
+  final Value<String?> analyticsId;
+  final Value<bool> analyticsResetPending;
   const FlagsCompanion({
     this.id = const Value.absent(),
     this.homeStyle = const Value.absent(),
@@ -2789,6 +2879,8 @@ class FlagsCompanion extends UpdateCompanion<Flag> {
     this.proSource = const Value.absent(),
     this.proCheckedAt = const Value.absent(),
     this.shareUsage = const Value.absent(),
+    this.analyticsId = const Value.absent(),
+    this.analyticsResetPending = const Value.absent(),
   });
   FlagsCompanion.insert({
     this.id = const Value.absent(),
@@ -2801,6 +2893,8 @@ class FlagsCompanion extends UpdateCompanion<Flag> {
     this.proSource = const Value.absent(),
     this.proCheckedAt = const Value.absent(),
     this.shareUsage = const Value.absent(),
+    this.analyticsId = const Value.absent(),
+    this.analyticsResetPending = const Value.absent(),
   });
   static Insertable<Flag> custom({
     Expression<int>? id,
@@ -2813,6 +2907,8 @@ class FlagsCompanion extends UpdateCompanion<Flag> {
     Expression<String>? proSource,
     Expression<DateTime>? proCheckedAt,
     Expression<bool>? shareUsage,
+    Expression<String>? analyticsId,
+    Expression<bool>? analyticsResetPending,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -2825,6 +2921,9 @@ class FlagsCompanion extends UpdateCompanion<Flag> {
       if (proSource != null) 'pro_source': proSource,
       if (proCheckedAt != null) 'pro_checked_at': proCheckedAt,
       if (shareUsage != null) 'share_usage': shareUsage,
+      if (analyticsId != null) 'analytics_id': analyticsId,
+      if (analyticsResetPending != null)
+        'analytics_reset_pending': analyticsResetPending,
     });
   }
 
@@ -2839,6 +2938,8 @@ class FlagsCompanion extends UpdateCompanion<Flag> {
     Value<ProSource?>? proSource,
     Value<DateTime?>? proCheckedAt,
     Value<bool>? shareUsage,
+    Value<String?>? analyticsId,
+    Value<bool>? analyticsResetPending,
   }) {
     return FlagsCompanion(
       id: id ?? this.id,
@@ -2851,6 +2952,9 @@ class FlagsCompanion extends UpdateCompanion<Flag> {
       proSource: proSource ?? this.proSource,
       proCheckedAt: proCheckedAt ?? this.proCheckedAt,
       shareUsage: shareUsage ?? this.shareUsage,
+      analyticsId: analyticsId ?? this.analyticsId,
+      analyticsResetPending:
+          analyticsResetPending ?? this.analyticsResetPending,
     );
   }
 
@@ -2893,6 +2997,14 @@ class FlagsCompanion extends UpdateCompanion<Flag> {
     if (shareUsage.present) {
       map['share_usage'] = Variable<bool>(shareUsage.value);
     }
+    if (analyticsId.present) {
+      map['analytics_id'] = Variable<String>(analyticsId.value);
+    }
+    if (analyticsResetPending.present) {
+      map['analytics_reset_pending'] = Variable<bool>(
+        analyticsResetPending.value,
+      );
+    }
     return map;
   }
 
@@ -2908,7 +3020,9 @@ class FlagsCompanion extends UpdateCompanion<Flag> {
           ..write('freeSwitchUsed: $freeSwitchUsed, ')
           ..write('proSource: $proSource, ')
           ..write('proCheckedAt: $proCheckedAt, ')
-          ..write('shareUsage: $shareUsage')
+          ..write('shareUsage: $shareUsage, ')
+          ..write('analyticsId: $analyticsId, ')
+          ..write('analyticsResetPending: $analyticsResetPending')
           ..write(')'))
         .toString();
   }
@@ -4065,6 +4179,8 @@ typedef $$FlagsTableCreateCompanionBuilder = FlagsCompanion Function({
   Value<ProSource?> proSource,
   Value<DateTime?> proCheckedAt,
   Value<bool> shareUsage,
+  Value<String?> analyticsId,
+  Value<bool> analyticsResetPending,
 });
 typedef $$FlagsTableUpdateCompanionBuilder = FlagsCompanion Function({
   Value<int> id,
@@ -4077,6 +4193,8 @@ typedef $$FlagsTableUpdateCompanionBuilder = FlagsCompanion Function({
   Value<ProSource?> proSource,
   Value<DateTime?> proCheckedAt,
   Value<bool> shareUsage,
+  Value<String?> analyticsId,
+  Value<bool> analyticsResetPending,
 });
 
 class $$FlagsTableFilterComposer
@@ -4140,6 +4258,16 @@ class $$FlagsTableFilterComposer
     column: $table.shareUsage,
     builder: (column) => ColumnFilters(column),
   );
+
+  ColumnFilters<String> get analyticsId => $composableBuilder(
+    column: $table.analyticsId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get analyticsResetPending => $composableBuilder(
+    column: $table.analyticsResetPending,
+    builder: (column) => ColumnFilters(column),
+  );
 }
 
 class $$FlagsTableOrderingComposer
@@ -4200,6 +4328,16 @@ class $$FlagsTableOrderingComposer
     column: $table.shareUsage,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get analyticsId => $composableBuilder(
+    column: $table.analyticsId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get analyticsResetPending => $composableBuilder(
+    column: $table.analyticsResetPending,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$FlagsTableAnnotationComposer
@@ -4253,6 +4391,16 @@ class $$FlagsTableAnnotationComposer
     column: $table.shareUsage,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get analyticsId => $composableBuilder(
+    column: $table.analyticsId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get analyticsResetPending => $composableBuilder(
+    column: $table.analyticsResetPending,
+    builder: (column) => column,
+  );
 }
 
 class $$FlagsTableTableManager
@@ -4293,6 +4441,8 @@ class $$FlagsTableTableManager
                 Value<ProSource?> proSource = const Value.absent(),
                 Value<DateTime?> proCheckedAt = const Value.absent(),
                 Value<bool> shareUsage = const Value.absent(),
+                Value<String?> analyticsId = const Value.absent(),
+                Value<bool> analyticsResetPending = const Value.absent(),
               }) => FlagsCompanion(
                 id: id,
                 homeStyle: homeStyle,
@@ -4304,6 +4454,8 @@ class $$FlagsTableTableManager
                 proSource: proSource,
                 proCheckedAt: proCheckedAt,
                 shareUsage: shareUsage,
+                analyticsId: analyticsId,
+                analyticsResetPending: analyticsResetPending,
               ),
           createCompanionCallback:
               ({
@@ -4317,6 +4469,8 @@ class $$FlagsTableTableManager
                 Value<ProSource?> proSource = const Value.absent(),
                 Value<DateTime?> proCheckedAt = const Value.absent(),
                 Value<bool> shareUsage = const Value.absent(),
+                Value<String?> analyticsId = const Value.absent(),
+                Value<bool> analyticsResetPending = const Value.absent(),
               }) => FlagsCompanion.insert(
                 id: id,
                 homeStyle: homeStyle,
@@ -4328,6 +4482,8 @@ class $$FlagsTableTableManager
                 proSource: proSource,
                 proCheckedAt: proCheckedAt,
                 shareUsage: shareUsage,
+                analyticsId: analyticsId,
+                analyticsResetPending: analyticsResetPending,
               ),
           withReferenceMapper: (p0) => p0
               .map(

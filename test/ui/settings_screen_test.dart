@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stick/controller/stick_controller.dart';
 import 'package:stick/controller/stick_scope.dart';
@@ -12,6 +13,7 @@ import 'package:stick/domain/analytics_events.dart';
 import 'package:stick/domain/onboarding.dart';
 import 'package:stick/domain/models.dart';
 import 'package:stick/services/clip_files.dart';
+import 'package:stick/services/contact.dart';
 import 'package:stick/theme.dart';
 import 'package:stick/controller/pro_scope.dart';
 import 'package:stick/domain/entitlement.dart';
@@ -95,7 +97,12 @@ void main() {
     }
   });
 
-  Future<void> pump(WidgetTester t, {String manufacturer = 'Google'}) async {
+  Future<void> pump(
+    WidgetTester t, {
+    String manufacturer = 'Google',
+    LinkOpener? openLink,
+    Future<String> Function()? appVersion,
+  }) async {
     final pro = ProService(store: FakePurchaseStore(), controller: c);
     addTearDown(pro.dispose);
     await t.pumpWidget(
@@ -116,10 +123,13 @@ void main() {
                           log.add('open settings');
                           return true;
                         },
-                        openLink: (u) async {
-                          log.add('link $u');
-                          return true;
-                        },
+                        openLink:
+                            openLink ??
+                            (u) async {
+                              log.add('link $u');
+                              return true;
+                            },
+                        appVersion: appVersion ?? () async => '1.2.4',
                         onManageClips: () => log.add('manage clips'),
                         onPlayReplay: (headline) async =>
                             log.add('replay $headline'),
@@ -335,6 +345,7 @@ void main() {
     await seed(t);
     await pump(t);
     await t.scrollUntilVisible(find.text('Talk to the developer'), 200);
+    await t.scrollUntilVisible(find.text('💡 Suggest a feature'), 100);
     expect(find.text('💡 Suggest a feature'), findsOneWidget);
     await t.scrollUntilVisible(find.text('📸 Instagram @th3_on3guy'), 100);
     await t.ensureVisible(find.text('📸 Instagram @th3_on3guy'));
@@ -743,5 +754,167 @@ void main() {
     for (final e in analytics.events) {
       expect(propsAreSafe(e.props), isTrue, reason: '$e');
     }
+  });
+
+  group('Delete my usage data', () {
+    Future<void> openSheet(WidgetTester t) async {
+      final row = find.text('Delete my usage data');
+      await t.scrollUntilVisible(row, 200);
+      await t.ensureVisible(row);
+      await t.pump();
+      expect(
+        find.text('Ask the developer to delete what Stick has shared'),
+        findsOneWidget,
+      );
+      await t.tap(row);
+      await t.pumpAndSettle();
+    }
+
+    testWidgets('sheet shows empty state when no id', (t) async {
+      final analytics = FakeAnalytics();
+      await t.runAsync(() async {
+        await StickRepository(db).setFlags(
+          const Flags(homeStyle: HomeStyle.bigNumber, shareUsage: false),
+        );
+        c = StickController(
+          repo: StickRepository(db),
+          clock: () => now,
+          reminders: sink,
+          clipFiles: SyncDeleteFiles(tmp),
+          analytics: analytics,
+        );
+        await c.open();
+      });
+      await seed(t);
+      await pump(t, appVersion: () async => '1.2.4');
+
+      expect(c.usageId, isNull);
+      await openSheet(t);
+
+      expect(
+        find.text(
+          "Stick hasn't shared any usage data from this phone, so there's nothing to delete.",
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('OK'), findsOneWidget);
+      expect(find.text('Email request'), findsNothing);
+    });
+
+    testWidgets('sheet shows id and copies', (t) async {
+      String? copied;
+      t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = (call.arguments as Map)['text'] as String;
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+
+      final analytics = FakeAnalytics();
+      c = StickController(
+        repo: StickRepository(db),
+        clock: () => now,
+        reminders: sink,
+        clipFiles: SyncDeleteFiles(tmp),
+        analytics: analytics,
+      );
+      await t.runAsync(c.open);
+      await seed(t);
+      await pump(t, appVersion: () async => '1.2.4');
+
+      expect(c.usageId, 'id-1');
+      await openSheet(t);
+
+      final screenHeight = t.view.physicalSize.height / t.view.devicePixelRatio;
+      expect(
+        t.getSize(find.byType(BottomSheet)).height,
+        lessThan(screenHeight - 100),
+      );
+
+      expect(find.text('id-1'), findsOneWidget);
+      await t.tap(find.text('Copy'));
+      await t.pumpAndSettle();
+
+      expect(copied, 'id-1');
+      expect(
+        find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.text('Copied'),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('email request opens mailto and resets', (t) async {
+      final uris = <Uri>[];
+      final analytics = FakeAnalytics();
+      c = StickController(
+        repo: StickRepository(db),
+        clock: () => now,
+        reminders: sink,
+        clipFiles: SyncDeleteFiles(tmp),
+        analytics: analytics,
+      );
+      await t.runAsync(c.open);
+      await seed(t);
+      await pump(
+        t,
+        openLink: (u) async {
+          uris.add(u);
+          return true;
+        },
+        appVersion: () async => '1.2.4',
+      );
+
+      await openSheet(t);
+      await t.tap(find.text('Email request'));
+      await settle(t);
+
+      expect(uris, [deletionMailto(anonymousId: 'id-1', appVersion: '1.2.4')]);
+      expect(find.text('Email request'), findsNothing);
+      expect(c.usageId, isNot('id-1'));
+    });
+
+    testWidgets('failed email keeps id', (t) async {
+      final analytics = FakeAnalytics();
+      c = StickController(
+        repo: StickRepository(db),
+        clock: () => now,
+        reminders: sink,
+        clipFiles: SyncDeleteFiles(tmp),
+        analytics: analytics,
+      );
+      await t.runAsync(c.open);
+      await seed(t);
+      await pump(
+        t,
+        openLink: (_) async => false,
+        appVersion: () async => '1.2.4',
+      );
+
+      await openSheet(t);
+      await t.tap(find.text('Email request'));
+      await settle(t);
+
+      expect(
+        find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.text(
+            'No email app found. Copy the ID and email oneguyatwork@gmail.com.',
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(c.usageId, 'id-1');
+    });
   });
 }

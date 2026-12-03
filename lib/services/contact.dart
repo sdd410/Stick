@@ -29,3 +29,18 @@ Uri feedbackMailto({
     'body': '$text\n\nStick $appVersion · Android $androidVersion',
   },
 );
+
+/// A mailto link asking the developer to delete the usage data for
+/// [anonymousId].
+Uri deletionMailto({required String anonymousId, required String appVersion}) =>
+    Uri(
+      scheme: 'mailto',
+      path: feedbackEmail,
+      queryParameters: {
+        'subject': 'Stick: delete my usage data',
+        'body':
+            'Please delete the usage data for this anonymous ID:\n'
+            '$anonymousId\n\n'
+            'Stick $appVersion',
+      },
+    );

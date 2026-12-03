@@ -9,6 +9,7 @@ import 'package:stick/domain/models.dart';
 import '../generated_migrations/schema.dart';
 import '../generated_migrations/schema_v1.dart' as v1;
 import '../generated_migrations/schema_v2.dart' as v2;
+import '../generated_migrations/schema_v3.dart' as v3;
 
 /// Drift stores dates as unix seconds.
 int _secs(DateTime d) => d.millisecondsSinceEpoch ~/ 1000;
@@ -97,7 +98,7 @@ void main() {
 
   setUpAll(() => verifier = SchemaVerifier(GeneratedHelper()));
 
-  /// Seeds schema 1, upgrades to 3 (checked against the current schema) and
+  /// Seeds schema 1, upgrades to 4 (checked against the current schema) and
   /// returns a repository on the upgraded database.
   Future<StickRepository> upgraded({
     int openQuitTarget = 3,
@@ -110,7 +111,7 @@ void main() {
     await old.close();
     final db = StickDatabase.forTesting(schema.newConnection());
     addTearDown(db.close);
-    await verifier.migrateAndValidate(db, 3);
+    await verifier.migrateAndValidate(db, 4);
     return StickRepository(db);
   }
 
@@ -219,7 +220,7 @@ void main() {
     await old.close();
     final db = StickDatabase.forTesting(schema.newConnection());
     addTearDown(db.close);
-    await verifier.migrateAndValidate(db, 3);
+    await verifier.migrateAndValidate(db, 4);
     expect((await db.select(db.clips).get()).single.habitId, 0);
     final repo = StickRepository(db);
     expect(await repo.habits(), isEmpty);
@@ -299,7 +300,7 @@ void main() {
 
       final db = StickDatabase.forTesting(schema.newConnection());
       addTearDown(db.close);
-      await verifier.migrateAndValidate(db, 3);
+      await verifier.migrateAndValidate(db, 4);
       final s = (await StickRepository(db).load(1))!;
       expect(s.habit.lastWeeklyReplayDayNumber, 7);
       expect(s.currentCheckIns, hasLength(4));
@@ -331,13 +332,13 @@ void main() {
     expect(await db.isPre11(), isFalse);
   });
 
-  test('a fresh install creates schema 3 directly', () async {
+  test('a fresh install creates schema 4 directly', () async {
     final db = StickDatabase.forTesting(NativeDatabase.memory());
     addTearDown(db.close);
     final repo = StickRepository(db);
     expect(await repo.habits(), isEmpty);
     expect(await repo.flags(), defaultFlags);
-    expect(db.schemaVersion, 3);
+    expect(db.schemaVersion, 4);
   });
 
   test(
@@ -380,7 +381,7 @@ void main() {
 
       final db = StickDatabase.forTesting(schema.newConnection());
       addTearDown(db.close);
-      await verifier.migrateAndValidate(db, 3);
+      await verifier.migrateAndValidate(db, 4);
       final repo = StickRepository(db);
       final flags = await repo.flags();
       expect(flags.shareUsage, isTrue);
@@ -398,6 +399,28 @@ void main() {
     expect(s.flags.shareUsage, isTrue);
     expect(s.flags.homeStyle, HomeStyle.road);
     expect(s.habit.name, 'Walk');
+  });
+
+  test('3 to 4 adds analytics id columns', () async {
+    final schema = await verifier.schemaAt(3);
+    final old = v3.DatabaseAtV3(schema.newConnection());
+    await old
+        .into(old.flags)
+        .insert(
+          v3.FlagsCompanion.insert(
+            id: const Value(1),
+            shareUsage: const Value(0),
+          ),
+        );
+    await old.close();
+
+    final db = StickDatabase.forTesting(schema.newConnection());
+    addTearDown(db.close);
+    await verifier.migrateAndValidate(db, 4);
+    final flags = await StickRepository(db).flags();
+    expect(flags.shareUsage, isFalse);
+    expect(flags.analyticsId, isNull);
+    expect(flags.analyticsResetPending, isFalse);
   });
 
   test('a fresh install is not pre-marked as day-14 shown', () async {

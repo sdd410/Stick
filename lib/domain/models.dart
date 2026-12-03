@@ -295,6 +295,8 @@ class Flags {
     this.proSource,
     this.proCheckedAt,
     this.shareUsage = true,
+    this.analyticsId,
+    this.analyticsResetPending = false,
   });
 
   final HomeStyle homeStyle;
@@ -319,6 +321,12 @@ class Flags {
   /// Whether anonymous usage analytics and masked replays are enabled.
   final bool shareUsage;
 
+  /// Last known PostHog distinct ID, saved so deletion works while sharing is off.
+  final String? analyticsId;
+
+  /// True after a deletion email until PostHog resets the distinct ID.
+  final bool analyticsResetPending;
+
   Flags copyWith({
     HomeStyle? homeStyle,
     CheckInMode? checkInMode,
@@ -329,6 +337,8 @@ class Flags {
     Object? proSource = _keep,
     Object? proCheckedAt = _keep,
     bool? shareUsage,
+    Object? analyticsId = _keep,
+    bool? analyticsResetPending,
   }) => Flags(
     homeStyle: homeStyle ?? this.homeStyle,
     checkInMode: checkInMode ?? this.checkInMode,
@@ -347,6 +357,10 @@ class Flags {
         ? this.proCheckedAt
         : proCheckedAt as DateTime?,
     shareUsage: shareUsage ?? this.shareUsage,
+    analyticsId: identical(analyticsId, _keep)
+        ? this.analyticsId
+        : analyticsId as String?,
+    analyticsResetPending: analyticsResetPending ?? this.analyticsResetPending,
   );
 
   @override
@@ -360,7 +374,9 @@ class Flags {
       other.freeSwitchUsed == freeSwitchUsed &&
       other.proSource == proSource &&
       other.proCheckedAt == proCheckedAt &&
-      other.shareUsage == shareUsage;
+      other.shareUsage == shareUsage &&
+      other.analyticsId == analyticsId &&
+      other.analyticsResetPending == analyticsResetPending;
 
   @override
   int get hashCode => Object.hash(
@@ -373,6 +389,8 @@ class Flags {
     proSource,
     proCheckedAt,
     shareUsage,
+    analyticsId,
+    analyticsResetPending,
   );
 }
 

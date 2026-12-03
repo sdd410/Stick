@@ -11,6 +11,8 @@ abstract class Analytics {
   Future<void> setEnabled(bool on);
   Future<void> track(AnalyticsEvent e);
   Future<void> setSuperProps(Map<String, Object> props);
+  Future<String?> anonymousId();
+  Future<void> resetId();
 }
 
 class NoopAnalytics implements Analytics {
@@ -27,6 +29,12 @@ class NoopAnalytics implements Analytics {
 
   @override
   Future<void> setSuperProps(Map<String, Object> props) async {}
+
+  @override
+  Future<String?> anonymousId() async => null;
+
+  @override
+  Future<void> resetId() async {}
 }
 
 class PostHogAnalytics implements Analytics {
@@ -108,6 +116,24 @@ class PostHogAnalytics implements Analytics {
         debugPrint('Analytics register(${entry.key}) failed: $e');
       }
     }
+  }
+
+  @override
+  Future<String?> anonymousId() async {
+    if (!_setUp || !_enabled) return null;
+    try {
+      final id = await Posthog().getDistinctId();
+      return id.isEmpty ? null : id;
+    } catch (e) {
+      debugPrint('Analytics anonymousId failed: $e');
+      return null;
+    }
+  }
+
+  @override
+  Future<void> resetId() async {
+    if (!_setUp) return;
+    await Posthog().reset();
   }
 }
 

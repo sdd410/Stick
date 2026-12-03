@@ -17,4 +17,10 @@ void main() {
     expect(config.personProfiles, PostHogPersonProfiles.identifiedOnly);
     expect(config.debug, isFalse);
   });
+
+  test('NoopAnalytics anonymousId is null and resetId completes', () async {
+    const noop = NoopAnalytics();
+    expect(await noop.anonymousId(), isNull);
+    await expectLater(noop.resetId(), completes);
+  });
 }

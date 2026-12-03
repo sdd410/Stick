@@ -103,6 +103,9 @@ class Flags extends Table {
   TextColumn get proSource => textEnum<ProSource>().nullable()();
   DateTimeColumn get proCheckedAt => dateTime().nullable()();
   BoolColumn get shareUsage => boolean().withDefault(const Constant(true))();
+  TextColumn get analyticsId => text().nullable()();
+  BoolColumn get analyticsResetPending =>
+      boolean().withDefault(const Constant(false))();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -120,7 +123,7 @@ class StickDatabase extends _$StickDatabase {
   final Future<void> Function()? debugUpgradeFault;
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   /// Every column schema 1 declares, per table.
   static const _schema1Columns = {
@@ -270,6 +273,8 @@ class StickDatabase extends _$StickDatabase {
           flags.proSource,
           flags.proCheckedAt,
           flags.shareUsage,
+          flags.analyticsId,
+          flags.analyticsResetPending,
         ],
       ),
     );
@@ -337,6 +342,19 @@ class StickDatabase extends _$StickDatabase {
     }
   }
 
+  Future<void> _from3To4(Migrator m) => transaction(() => _from3To4Body(m));
+
+  Future<void> _from3To4Body(Migrator m) async {
+    final cols = await customSelect('PRAGMA table_info("flags")').get();
+    final names = cols.map((r) => r.read<String>('name')).toSet();
+    if (!names.contains('analytics_id')) {
+      await m.addColumn(flags, flags.analyticsId);
+    }
+    if (!names.contains('analytics_reset_pending')) {
+      await m.addColumn(flags, flags.analyticsResetPending);
+    }
+  }
+
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) => m.createAll(),
@@ -346,10 +364,24 @@ class StickDatabase extends _$StickDatabase {
     onUpgrade: (m, from, to) async {
       if (from == 1 && to == 2) return _from1To2(m);
       if (from == 2 && to == 3) return _from2To3(m);
+      if (from == 3 && to == 4) return _from3To4(m);
       if (from == 1 && to == 3) {
         return transaction(() async {
           await _from1To2Body(m);
           await _from2To3Body(m);
+        });
+      }
+      if (from == 2 && to == 4) {
+        return transaction(() async {
+          await _from2To3Body(m);
+          await _from3To4Body(m);
+        });
+      }
+      if (from == 1 && to == 4) {
+        return transaction(() async {
+          await _from1To2Body(m);
+          await _from2To3Body(m);
+          await _from3To4Body(m);
         });
       }
       throw UnsupportedError('No migration from schema version $from to $to');

@@ -18,6 +18,7 @@ import '../habits/archived_screen.dart';
 import '../pro/pro_chip.dart';
 import '../setup/setup_flow.dart';
 import 'battery_tip_card.dart';
+import 'delete_usage_sheet.dart';
 
 const freshStartHeadline = 'Day 1 you said this. Still switching?';
 
@@ -29,6 +30,7 @@ class SettingsScreen extends StatefulWidget {
     this.readManufacturer = readDeviceManufacturer,
     this.openSystemSettings = openAppSettings,
     this.openLink = openExternalLink,
+    this.appVersion = readAppVersion,
     this.files,
     this.onRecordFirstClip,
     this.onShowHome,
@@ -51,6 +53,7 @@ class SettingsScreen extends StatefulWidget {
   final Future<String> Function() readManufacturer;
   final OpenSystemSettings openSystemSettings;
   final LinkOpener openLink;
+  final Future<String> Function() appVersion;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -338,6 +341,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             value: c.shareUsage,
             onChanged: (v) => c.setShareUsage(v),
+          ),
+          ListTile(
+            title: const Text('Delete my usage data'),
+            subtitle: const Text(
+              'Ask the developer to delete what Stick has shared',
+            ),
+            onTap: () => showDeleteUsageSheet(
+              context,
+              controller: c,
+              openLink: widget.openLink,
+              appVersion: widget.appVersion,
+            ),
           ),
           if (_tip != null)
             Padding(

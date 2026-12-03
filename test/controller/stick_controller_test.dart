@@ -1331,6 +1331,89 @@ void main() {
         expect(ac.snapshot!.currentCheckIns, hasLength(1));
       },
     );
+
+    test('saves id after start', () async {
+      final fake = FakeAnalytics();
+      final ac = makeAc(fake);
+      await ac.open();
+      expect(ac.usageId, 'id-1');
+      expect((await repo.flags()).analyticsId, 'id-1');
+    });
+
+    test('saves id after enable', () async {
+      await repo.setFlags(
+        const Flags(homeStyle: HomeStyle.bigNumber, shareUsage: false),
+      );
+      final fake = FakeAnalytics();
+      final ac = makeAc(fake);
+      await ac.open();
+      expect(ac.usageId, isNull);
+
+      await ac.setShareUsage(true);
+      expect(ac.usageId, 'id-1');
+      expect((await repo.flags()).analyticsId, 'id-1');
+    });
+
+    test('id survives turning sharing off', () async {
+      final fake = FakeAnalytics();
+      final ac = makeAc(fake);
+      await ac.open();
+      expect(ac.usageId, 'id-1');
+
+      await ac.setShareUsage(false);
+      expect(ac.usageId, 'id-1');
+      expect((await repo.flags()).analyticsId, 'id-1');
+    });
+
+    test('request while on resets now', () async {
+      final fake = FakeAnalytics();
+      final ac = makeAc(fake);
+      await ac.open();
+      expect(ac.usageId, 'id-1');
+
+      await ac.usageDeletionRequested();
+      expect(fake.resetCount, 1);
+      expect(ac.usageId, 'id-2');
+      final flags = await repo.flags();
+      expect(flags.analyticsId, 'id-2');
+      expect(flags.analyticsResetPending, isFalse);
+    });
+
+    test('pending reset runs on next enable', () async {
+      await repo.setFlags(
+        const Flags(
+          homeStyle: HomeStyle.bigNumber,
+          shareUsage: false,
+          analyticsId: 'id-1',
+        ),
+      );
+      final fake = FakeAnalytics();
+      final ac = makeAc(fake);
+      await ac.open();
+      expect(ac.usageId, 'id-1');
+
+      await ac.usageDeletionRequested();
+      expect(ac.usageId, isNull);
+      expect((await repo.flags()).analyticsResetPending, isTrue);
+      expect(fake.resetCount, 0);
+
+      await ac.setShareUsage(true);
+      expect(fake.resetCount, 1);
+      expect(ac.usageId, 'id-2');
+      final flags = await repo.flags();
+      expect(flags.analyticsId, 'id-2');
+      expect(flags.analyticsResetPending, isFalse);
+    });
+
+    test('analytics errors keep pending', () async {
+      final fake = FakeAnalytics(throwOnId: true);
+      final ac = makeAc(fake);
+      await ac.open();
+
+      await ac.usageDeletionRequested();
+      expect(ac.usageId, isNull);
+      expect((await repo.flags()).analyticsResetPending, isTrue);
+    });
   });
 }
 
