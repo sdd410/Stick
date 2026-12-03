@@ -3,14 +3,20 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../app.dart' show openPro;
 import '../../controller/stick_controller.dart';
 import '../../controller/stick_scope.dart';
 import '../../data/repository.dart' show Snapshot;
 import '../../domain/models.dart' hide Clip;
 import '../../domain/onboarding.dart';
+import '../../domain/share_card.dart';
+import '../../domain/tiers.dart';
 import '../../domain/week_strip.dart';
+import '../../services/share_service.dart';
 import '../../theme.dart';
-import '../celebration/day4_screen.dart';
+import '../celebration/day14_screen.dart';
+import '../celebration/wall_screen.dart';
+import '../habits/habit_switcher.dart';
 import 'home_big_number.dart';
 import 'home_road.dart';
 import 'slide_to_check_in.dart';
@@ -34,7 +40,13 @@ class HomeScreen extends StatefulWidget {
     this.onAddMessage,
     this.onPlayReplay,
     this.onOpenTimer,
+    this.onOpenHistory,
+    this.shareService = const ShareService(),
   });
+
+  /// Opens History (Pro) from the week circles. Free users get the Pro
+  /// screen instead. Null: the week strip is not tappable.
+  final VoidCallback? onOpenHistory;
 
   /// Null until the matching screen exists; the control is then hidden.
   final VoidCallback? onOpenProgress;
@@ -44,8 +56,11 @@ class HomeScreen extends StatefulWidget {
   final VoidCallback? onPlayReplay;
 
   /// Opens the 2-minute tiny-version timer. Home passes its own check-in,
-  /// so finishing the timer plays the check-in moment and opens Day 4.
+  /// so finishing the timer plays the check-in moment and opens the wall screen.
   final void Function(Future<void> Function() checkIn)? onOpenTimer;
+
+  /// Renders, shares and saves the day-14 card (faked in tests).
+  final ShareService shareService;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -55,10 +70,12 @@ class _HomeScreenState extends State<HomeScreen>
     with SingleTickerProviderStateMixin {
   // Blocks a second check-in while the first is still running.
   bool _busy = false;
-  // The weekly replay opens at most once per screen.
-  bool _weeklyHandled = false;
-  // Day 4 screen is open or about to be; blocks a second push.
-  bool _day4Open = false;
+  // The weekly replay opens at most once per screen for each habit.
+  final _weeklyHandled = <int>{};
+  // The wall screen is open or about to be; blocks a second push.
+  bool _wallOpen = false;
+  // Same for the day-14 card.
+  bool _dayFourteenOpen = false;
 
   /// Drives the flood and the timing of its haptics.
   late final AnimationController _moment = AnimationController(
@@ -67,7 +84,7 @@ class _HomeScreenState extends State<HomeScreen>
   );
   bool _secondHeavyDue = false;
   bool _fullTapDue = false;
-  bool _day4Taps = false;
+  bool _wallTaps = false;
 
   /// The days shown inside the flood: before and after the check-in.
   int _fromDay = 0;
@@ -76,8 +93,9 @@ class _HomeScreenState extends State<HomeScreen>
   /// Which one-time tip shows (0 = slide, 1 = Messages, 2 = none).
   int _tip = 0;
 
-  /// The day-4 screen opens when the moment finishes.
-  bool _day4Pending = false;
+  /// The wall screen, then the day-14 card, open when the moment finishes.
+  bool _wallPending = false;
+  bool _dayFourteenPending = false;
 
   @override
   void initState() {
@@ -85,11 +103,11 @@ class _HomeScreenState extends State<HomeScreen>
     _moment
       ..addListener(() {
         final v = _moment.value;
-        // A soft tap when the lime is full; on day 4 two strong taps there.
+        // A soft tap when the lime is full; at the wall two strong taps there.
         if (_fullTapDue && (v >= _floodFull || _moment.isCompleted)) {
           _fullTapDue = false;
           HapticFeedback.lightImpact();
-          if (_day4Taps) {
+          if (_wallTaps) {
             HapticFeedback.heavyImpact();
             _secondHeavyDue = true;
           }
@@ -101,9 +119,13 @@ class _HomeScreenState extends State<HomeScreen>
         }
       })
       ..addStatusListener((status) {
-        if (status == AnimationStatus.completed && _day4Pending) {
-          _day4Pending = false;
-          _openDay4();
+        if (status != AnimationStatus.completed) return;
+        final wall = _wallPending;
+        final dayFourteen = _dayFourteenPending;
+        _wallPending = false;
+        _dayFourteenPending = false;
+        if (wall || dayFourteen) {
+          _openCelebrations(wall: wall, dayFourteen: dayFourteen);
         }
       });
   }
@@ -116,16 +138,17 @@ class _HomeScreenState extends State<HomeScreen>
 
   void _maybeOpenWeeklyReplay(
     StickController c,
+    int habitId,
     HomeState home,
     bool hasClips,
   ) {
-    if (_weeklyHandled ||
+    if (_weeklyHandled.contains(habitId) ||
         !home.weeklyReplayDue ||
         !hasClips ||
         widget.onPlayReplay == null) {
       return;
     }
-    _weeklyHandled = true;
+    _weeklyHandled.add(habitId);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       widget.onPlayReplay!();
@@ -137,12 +160,13 @@ class _HomeScreenState extends State<HomeScreen>
     final from = c.home?.dayNumber ?? 0;
     await c.checkIn();
     if (!mounted) return;
-    final day4 = c.home?.showDay4 == true && !_day4Open;
+    final wall = c.home?.showWall == true && !_wallOpen;
     _fromDay = from;
     _toDay = c.home?.dayNumber ?? from + 1;
     _fullTapDue = true;
-    _day4Taps = day4;
-    _day4Pending = day4;
+    _wallTaps = wall;
+    _wallPending = wall;
+    _dayFourteenPending = c.home?.showDayFourteen == true && !_dayFourteenOpen;
     _moment.duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : _momentLength;
@@ -150,15 +174,59 @@ class _HomeScreenState extends State<HomeScreen>
     _moment.forward(from: 0);
   }
 
-  Future<void> _openDay4() async {
+  /// The wall screen first (if due), then the day-14 card (if due).
+  Future<void> _openCelebrations({
+    required bool wall,
+    required bool dayFourteen,
+  }) async {
+    if (wall) await _openWall();
+    if (dayFourteen && mounted) await _openDayFourteen();
+  }
+
+  Future<void> _openDayFourteen() async {
     final c = StickScope.of(context);
-    if (!mounted || _day4Open || c.home?.showDay4 != true) return;
-    _day4Open = true;
+    final home = c.home;
+    final snap = c.snapshot;
+    if (!mounted ||
+        _dayFourteenOpen ||
+        home == null ||
+        snap == null ||
+        !home.showDayFourteen) {
+      return;
+    }
+    _dayFourteenOpen = true;
     try {
-      await Navigator.of(context)
-          .push<void>(MaterialPageRoute(builder: (_) => const Day4Screen()));
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => Day14Screen(
+            habit: snap.habit,
+            text: shareTextFor(
+              habit: snap.habit,
+              quitDay: home.wallKnown ? home.quitTarget : null,
+            ),
+            service: widget.shareService,
+          ),
+        ),
+      );
     } finally {
-      _day4Open = false;
+      _dayFourteenOpen = false;
+    }
+  }
+
+  Future<void> _openWall() async {
+    final c = StickScope.of(context);
+    final home = c.home;
+    if (!mounted || _wallOpen || home == null || !home.showWall) return;
+    _wallOpen = true;
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) =>
+              WallScreen(quitTarget: home.quitTarget, known: home.wallKnown),
+        ),
+      );
+    } finally {
+      _wallOpen = false;
     }
   }
 
@@ -182,6 +250,44 @@ class _HomeScreenState extends State<HomeScreen>
     }
   }
 
+  /// The week circles, tappable when History can open, with a "History ›"
+  /// hint under them. A busy rescue day drops the hint (the circles still
+  /// open History) so the rescue card stays above the slide on small phones.
+  Widget _weekStrip(StickController c, Widget strip, {required bool hint}) {
+    final open = widget.onOpenHistory;
+    if (open == null) return strip;
+    void tap() => canUse(Feature.history, c.entitlement)
+        ? open()
+        : openPro(context, highlight: Feature.history);
+    return Semantics(
+      button: true,
+      hint: 'Opens History',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: tap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            strip,
+            if (hint) ...[
+              const SizedBox(height: 4),
+              const Text(
+                'History ›',
+                textAlign: TextAlign.right,
+                style: TextStyle(
+                  color: StickColors.lime,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  fontVariations: [FontVariation('wght', 600)],
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = StickScope.of(context);
@@ -189,16 +295,20 @@ class _HomeScreenState extends State<HomeScreen>
     final snap = c.snapshot;
     if (home == null || snap == null) return const Scaffold();
 
+    // Pro ended for this habit: it can be looked at, not changed.
+    final readOnly = c.isReadOnly(snap.habit.id);
     final inRescue = home.rescue != RescueReason.none;
     final hasClips = snap.clips.isNotEmpty;
     final showReplay = hasClips && widget.onPlayReplay != null;
     final textTheme = Theme.of(context).textTheme;
     final noMotion = MediaQuery.disableAnimationsOf(context);
-    _maybeOpenWeeklyReplay(c, home, hasClips);
+    if (!readOnly) _maybeOpenWeeklyReplay(c, snap.habit.id, home, hasClips);
 
-    final showRescue = inRescue && !home.paused;
-    final showBanner = home.clipPrompt && !home.paused && !inRescue;
-    final showTips = !snap.flags.tipsSeen && !home.paused && _tip < 2;
+    final showRescue = inRescue && !home.paused && !readOnly;
+    final showBanner =
+        home.clipPrompt && !home.paused && !inRescue && !readOnly;
+    final showTips =
+        !snap.flags.tipsSeen && !home.paused && !readOnly && _tip < 2;
 
     return Scaffold(
       body: SafeArea(
@@ -220,11 +330,15 @@ class _HomeScreenState extends State<HomeScreen>
                             children: [
                               _topRow(home),
                               const SizedBox(height: 12),
-                              WeekStripView(
-                                days: weekStrip(
-                                  c.today,
-                                  snap.allCheckIns.map((x) => x.day),
+                              _weekStrip(
+                                c,
+                                WeekStripView(
+                                  days: weekStrip(
+                                    c.today,
+                                    snap.allCheckIns.map((x) => x.day),
+                                  ),
                                 ),
+                                hint: !showRescue,
                               ),
                               if (showBanner)
                                 InkWell(
@@ -294,7 +408,9 @@ class _HomeScreenState extends State<HomeScreen>
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-                  child: _checkInControl(c, home, snap.flags.checkInMode),
+                  child: readOnly
+                      ? _readOnlyControl(c, snap)
+                      : _checkInControl(c, home, snap.flags.checkInMode),
                 ),
               ],
             ),
@@ -420,6 +536,29 @@ class _HomeScreenState extends State<HomeScreen>
               );
       },
     );
+    final c = StickScope.of(context);
+    final nameLine = Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        ExcludeSemantics(
+          child: Text(snap.habit.emoji, style: const TextStyle(fontSize: 22)),
+        ),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Text(
+            snap.habit.name,
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: textTheme.headlineSmall?.copyWith(fontSize: 22),
+          ),
+        ),
+        if (c.homes.length >= 2) ...[
+          const SizedBox(width: 4),
+          const Icon(Icons.expand_more, color: StickColors.muted),
+        ],
+      ],
+    );
     final card = Container(
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
       decoration: BoxDecoration(
@@ -430,27 +569,27 @@ class _HomeScreenState extends State<HomeScreen>
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              ExcludeSemantics(
-                child: Text(
-                  snap.habit.emoji,
-                  style: const TextStyle(fontSize: 22),
+          // With two or more live habits, the name line switches habits.
+          if (c.homes.length >= 2)
+            Semantics(
+              button: true,
+              hint: 'Switch habit',
+              // Its own Material so the ripple shows above the card colour.
+              child: Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  key: const Key('habit-switcher'),
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => showHabitSwitcher(context),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: Center(child: nameLine),
+                  ),
                 ),
               ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  snap.habit.name,
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: textTheme.headlineSmall?.copyWith(fontSize: 22),
-                ),
-              ),
-            ],
-          ),
+            )
+          else
+            nameLine,
           SizedBox(height: showRescue ? 8 : 16),
           number,
           if (showRescue) ...[
@@ -552,6 +691,38 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   static String? _nonEmpty(String s) => s.trim().isEmpty ? null : s;
+
+  /// Replaces the check-in on a habit that Pro ending made read-only.
+  Widget _readOnlyControl(StickController c, Snapshot snap) {
+    final h = snap.habit;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Pro ended: renew to keep checking in on ${h.name}',
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: 12),
+        FilledButton(
+          onPressed: () => openPro(context, highlight: Feature.multipleHabits),
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+          child: const Text('Renew'),
+        ),
+        if (c.canSwitchFreeHabit) ...[
+          const SizedBox(height: 4),
+          TextButton(
+            onPressed: _busy
+                ? null
+                : () => _guarded(() => c.setFreeHabit(h.id)),
+            style: TextButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+            child: const Text('Use this habit for free'),
+          ),
+        ],
+      ],
+    );
+  }
 
   Widget _checkInControl(StickController c, HomeState home, CheckInMode mode) {
     const big = TextStyle(

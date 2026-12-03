@@ -15,14 +15,20 @@ class NotificationService implements ReminderSink {
 
   final FlutterLocalNotificationsPlugin _plugin;
 
-  static const _details = NotificationDetails(
-    android: AndroidNotificationDetails(
-      'daily',
-      'Daily reminder',
-      channelDescription: 'Your daily nudge to show up',
-      importance: Importance.defaultImportance,
-    ),
-  );
+  static NotificationDetails _detailsFor(PlannedReminder r) {
+    final line = r.line;
+    return NotificationDetails(
+      android: AndroidNotificationDetails(
+        'daily',
+        'Daily reminder',
+        channelDescription: 'Your daily nudge to show up',
+        importance: Importance.defaultImportance,
+        styleInformation: line == null
+            ? null
+            : BigTextStyleInformation('${r.body}\n$line'),
+      ),
+    );
+  }
 
   /// [onTap] gets the payload of a tapped notification (null for plain ones).
   Future<void> init(void Function(String? payload) onTap) async {
@@ -50,28 +56,29 @@ class NotificationService implements ReminderSink {
   }
 
   @override
-  Future<void> reschedule(Snapshot? s, DateTime now) async {
+  Future<void> reschedule(List<Snapshot> habits, DateTime now) async {
     await _plugin.cancelAll();
-    if (s == null) return;
-    for (final r in planReminders(s, now)) {
-      await _plugin.zonedSchedule(
-        id: r.id,
-        title: r.title,
-        body: r.body,
-        scheduledDate: tz.TZDateTime(
-          tz.local,
-          r.at.year,
-          r.at.month,
-          r.at.day,
-          r.at.hour,
-          r.at.minute,
-        ),
-        notificationDetails: _details,
-        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-        payload: r.payload,
-      );
+    for (final r in planAllReminders(habits, now)) {
+      await _schedule(r);
     }
   }
+
+  Future<void> _schedule(PlannedReminder r) => _plugin.zonedSchedule(
+    id: r.id,
+    title: r.title,
+    body: r.body,
+    scheduledDate: tz.TZDateTime(
+      tz.local,
+      r.at.year,
+      r.at.month,
+      r.at.day,
+      r.at.hour,
+      r.at.minute,
+    ),
+    notificationDetails: _detailsFor(r),
+    androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+    payload: r.payload,
+  );
 
   @override
   Future<bool> requestPermission() async {

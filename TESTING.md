@@ -68,6 +68,32 @@ emulator and a real phone over USB (`flutter run --release -d <id>`).
 | 46 | Quiz "Day 2" (or "a week or two"): wall screen and promise say day 2 (7), rescue shows that day, Progress says "Get past Day 2 (7)" | | | |
 | 47 | Short phone (Android 8 emulator, small screen) in rescue: the slide bar is reachable (scroll if needed) | | | |
 
+## 1.2 Pro, widgets, wall
+
+Purchase rows need the internal build with license testers (`pro_unlocked=false`). The rest run on a debug build with `--dart-define=ALL_PRO=true`.
+
+| # | Check | Android 16 emulator | Android 8 emulator | Real phone |
+|---|---|---|---|---|
+| 48 | Purchase each plan (monthly, yearly with the 7-day trial, lifetime): Pro unlocks at once (internal build, license tester) | | | |
+| 49 | Restore after uninstall and reinstall: Pro comes back without buying again | | | |
+| 50 | Offline for 3 days, then 8 days: Pro stays on for the grace period, then asks to reconnect | | | |
+| 51 | Cancel in Google Play, then wait for expiry: Pro ends only at the end of the paid time | | | |
+| 52 | Refund a purchase: Pro is removed; all habits stay, one usable, the rest read-only | | | |
+| 53 | Pending UPI payment: app shows pending, Pro unlocks only after it completes | | | |
+| 54 | Upgrade from 1.1.1 with data: habits, clips and check-ins intact, nothing locked wrongly | | | |
+| 55 | Upgrade from 1.1.1 with a habit past 14 check-ins: the day-14 card is not offered again (pre-marked as shown) | | | |
+| 56 | Widgets without Pro: each of the five designs (Compact 2x1, Big number 2x2, Week 4x1, Milestone 2x2, Card 4x2) shows the locked state | | | |
+| 57 | Widgets with Pro: not done today is dark, done is lime, for all five designs | | | |
+| 58 | Widget growth: resize each design and check the tiers (daily line, then week circles, then milestone bar), one row per stage, no clipping | | | |
+| 59 | Widget "Which habit?" picker: styled, lists every habit, the choice sticks after a reboot | | | |
+| 60 | Widget after 3 am: yesterday's lime turns dark for the new day without opening the app | | | |
+| 61 | Android 8 widget path: sizing below API 31 (no responsive layouts) still picks the right layout for each design | | | |
+| 62 | Two habits with reminders: each reminder arrives at its own time with its own habit name | | | |
+| 63 | Daily reminder line: a normal reminder has the new line, day 3 has none | | | |
+| 64 | Day-14 share card: shows on day 14, Share opens the Android share sheet, Save image uses the system file picker (no storage permission), caption is copied to the clipboard | | | |
+| 65 | "Past your wall" on quit day + 1: once for a quit day of 7 and once for the fallback 3, and again after a fresh start | | | |
+| 66 | Heat map with misses: showed-up days lime, missed days dark grey, scrolls and reads correctly | | | |
+
 ## Release bundle permission check
 
 Build `flutter build appbundle --release`, then inspect the AAB (or an APK made
@@ -79,7 +105,7 @@ from it):
 
 | Check | Result |
 |---|---|
-| No `INTERNET` permission | |
+| No `INTERNET` permission (only `ACCESS_NETWORK_STATE` and `com.android.vending.BILLING` are expected network-related entries) | |
 | No `SCHEDULE_EXACT_ALARM` or `USE_EXACT_ALARM` | |
 | No `READ_EXTERNAL_STORAGE` or `WRITE_EXTERNAL_STORAGE` | |
 | Release is signed with the upload key (not the debug key) | |

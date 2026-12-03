@@ -1,3 +1,4 @@
+import 'onboarding.dart';
 import 'day_clock.dart';
 import 'models.dart';
 
@@ -50,11 +51,16 @@ HomeState computeHomeState({
     rescue: rescue,
     quitTarget: attempt.quitTarget,
     lastQuitDay: previous?.firstMissDay,
-    showDay4: !flags.day4Celebrated && dayNumber >= 4,
+    // Once per attempt: the check-in that reaches quit target + 1.
+    showWall: !attempt.wallCelebrated && dayNumber >= attempt.quitTarget + 1,
+    wallKnown: attempt.number == 1
+        ? habit.quizQuitDay != null &&
+              habit.quizQuitDay != QuitDayAnswer.notSure
+        : previous != null,
     weeklyReplayDue:
         clips.isNotEmpty &&
         dayNumber % 7 == 0 &&
-        flags.lastWeeklyReplayDayNumber != dayNumber,
+        habit.lastWeeklyReplayDayNumber != dayNumber,
     clipPrompt:
         (dayNumber == 7 || dayNumber == 14 || dayNumber == 21) &&
         !clips.any(
@@ -63,6 +69,8 @@ HomeState computeHomeState({
     firstMissToRecord: paused && attempt.firstMissDay == null
         ? dayNumber
         : null,
+    // Once per habit: 14 check-ins done, so the card can say "14 days".
+    showDayFourteen: !habit.dayFourteenShown && checkIns.length >= 14,
   );
 }
 

@@ -3,6 +3,8 @@ import 'package:flutter/cupertino.dart' as cupertino;
 import 'package:flutter/material.dart';
 
 import '../../controller/stick_scope.dart';
+import '../../domain/analytics_events.dart';
+import '../../domain/models.dart' show Habit;
 import '../../domain/onboarding.dart';
 import '../../theme.dart';
 import 'habit_picker.dart';
@@ -10,6 +12,9 @@ import 'setup_widgets.dart';
 
 /// The onboarding screens, in order.
 enum _Step { welcome, quitDay, reason, habit, why, reminder, wall, promise }
+
+/// The screens a short setup shows: only what is new for this habit.
+const _shortSteps = [_Step.habit, _Step.why, _Step.reminder, _Step.promise];
 
 const _quitDayChoices = [
   (QuitDayAnswer.day1, '😮‍💨', 'Day 1. I barely start'),
@@ -40,7 +45,22 @@ const _timeChips = [
 ];
 
 class SetupFlow extends StatefulWidget {
-  const SetupFlow({super.key, this.onRecordFirstClip, this.onFinished});
+  const SetupFlow({
+    super.key,
+    this.onRecordFirstClip,
+    this.onFinished,
+    this.replacing,
+    this.copyFrom,
+  });
+
+  /// Set for a fresh start on one of several habits: the promise replaces
+  /// that habit (keeping or deleting its clips) instead of adding one.
+  final ({int habitId, bool keepClips})? replacing;
+
+  /// Set when adding or replacing a habit next to others: skips welcome,
+  /// quiz and wall, and starts the draft from this habit's quiz answers and
+  /// reminder time.
+  final Habit? copyFrom;
 
   /// Opens the record screen; null hides the first-message offer.
   final Future<void> Function()? onRecordFirstClip;
@@ -53,7 +73,10 @@ class SetupFlow extends StatefulWidget {
 }
 
 class _SetupFlowState extends State<SetupFlow> {
-  _Step _step = _Step.welcome;
+  late final List<_Step> _steps = widget.copyFrom == null
+      ? _Step.values
+      : _shortSteps;
+  late _Step _step = _steps.first;
 
   // The draft: kept across back/forward, saved only at the promise.
   QuitDayAnswer? _quitDay;
@@ -65,6 +88,26 @@ class _SetupFlowState extends State<SetupFlow> {
   /// Bumped when a chip sets the time, so the wheel jumps to it.
   int _wheelVersion = 0;
   bool _busy = false;
+  bool _started = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final from = widget.copyFrom;
+    if (from != null) {
+      _quitDay = from.quizQuitDay;
+      _reason = from.quizReason;
+      _minutes = from.reminderMinutes;
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    _trackStep(_step);
+  }
 
   @override
   void dispose() {
@@ -72,13 +115,27 @@ class _SetupFlowState extends State<SetupFlow> {
     super.dispose();
   }
 
-  double get _progress => _step.index / (_Step.values.length - 1);
+  int get _at => _steps.indexOf(_step);
+  double get _progress => _at / (_steps.length - 1);
 
-  void _go(_Step s) => setState(() => _step = s);
-  void _next() => _go(_Step.values[_step.index + 1]);
+  void _trackStep(_Step s) {
+    StickScope.of(context).track(
+      onboardingStep(
+        OnboardingStepName.values.byName(s.name),
+        shortFlow: widget.copyFrom != null,
+      ),
+    );
+  }
+
+  void _go(_Step s) {
+    setState(() => _step = s);
+    _trackStep(s);
+  }
+
+  void _next() => _go(_steps[_at + 1]);
   void _back() {
-    if (_busy || _step == _Step.welcome) return;
-    _go(_Step.values[_step.index - 1]);
+    if (_busy || _at == 0) return;
+    _go(_steps[_at - 1]);
   }
 
   Future<void> _afterReminder() async {
@@ -100,16 +157,35 @@ class _SetupFlowState extends State<SetupFlow> {
     final controller = StickScope.of(context);
     setState(() => _busy = true);
     try {
-      await controller.createHabit(
-        name: habit.name,
-        tiny: habit.tiny,
-        why: _why.text,
-        reminderMinutes: _minutes,
-        emoji: habit.emoji,
-        templateId: habit.templateId,
-        quizQuitDay: _quitDay,
-        quizReason: _reason,
-      );
+      final shortFlow = widget.copyFrom != null;
+      final replacing = widget.replacing;
+      if (replacing != null) {
+        await controller.replaceHabit(
+          replacing.habitId,
+          keepClips: replacing.keepClips,
+          name: habit.name,
+          tiny: habit.tiny,
+          why: _why.text,
+          reminderMinutes: _minutes,
+          emoji: habit.emoji,
+          templateId: habit.templateId,
+          quizQuitDay: _quitDay,
+          quizReason: _reason,
+          shortFlow: shortFlow,
+        );
+      } else {
+        await controller.createHabit(
+          name: habit.name,
+          tiny: habit.tiny,
+          why: _why.text,
+          reminderMinutes: _minutes,
+          emoji: habit.emoji,
+          templateId: habit.templateId,
+          quizQuitDay: _quitDay,
+          quizReason: _reason,
+          shortFlow: shortFlow,
+        );
+      }
       if (record) await widget.onRecordFirstClip?.call();
       widget.onFinished?.call();
     } finally {
@@ -119,7 +195,7 @@ class _SetupFlowState extends State<SetupFlow> {
 
   @override
   Widget build(BuildContext context) => PopScope(
-    canPop: _step == _Step.welcome && !_busy,
+    canPop: _at == 0 && !_busy,
     onPopInvokedWithResult: (didPop, _) {
       if (!didPop) _back();
     },
@@ -165,7 +241,7 @@ class _SetupFlowState extends State<SetupFlow> {
     ),
     _Step.habit => HabitPicker(
       progress: _progress,
-      onBack: _back,
+      onBack: _at == 0 ? () => Navigator.of(context).maybePop() : _back,
       initial: _habit,
       onPicked: (h) {
         setState(() => _habit = h);

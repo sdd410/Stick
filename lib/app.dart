@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import 'controller/stick_scope.dart';
+import 'domain/analytics_events.dart';
 import 'domain/battery_tip.dart';
+import 'domain/habit_access.dart';
 import 'services/clip_files.dart';
 import 'services/device_info.dart';
 import 'services/splash_gate.dart';
@@ -11,12 +13,17 @@ import 'package:permission_handler/permission_handler.dart';
 import 'services/clip_recorder.dart';
 import 'domain/models.dart';
 import 'domain/replay_rules.dart';
+import 'domain/tiers.dart';
 import 'theme.dart';
 import 'ui/replay/clip_list_screen.dart';
 import 'ui/replay/clip_player.dart';
 import 'ui/replay/replay_screen.dart';
+import 'ui/contact/talk_screen.dart';
+import 'ui/habits/nudge_screen.dart';
 import 'ui/home/home_screen.dart';
 import 'ui/intro/logo_intro.dart';
+import 'ui/pro/pro_screen.dart';
+import 'ui/history/heat_map_screen.dart';
 import 'ui/progress/progress_screen.dart';
 import 'ui/record/record_screen.dart';
 import 'ui/settings/battery_tip_card.dart';
@@ -30,6 +37,7 @@ import 'ui/timer/tiny_timer_screen.dart';
 Future<void> openReplay(
   BuildContext context, {
   required ClipFiles files,
+  required ReplaySource source,
   String? headline,
   List<Clip>? clips,
   ClipPlayerFactory playerFactory = videoPlayerClipPlayer,
@@ -43,8 +51,96 @@ Future<void> openReplay(
       builder: (_) => ReplayScreen(
         clips: chosen,
         files: files,
+        source: source,
         headline: headline,
         playerFactory: playerFactory,
+      ),
+    ),
+  );
+}
+
+/// Opens History (Pro) on [habitId], or the selected habit. Callers check
+/// Pro first.
+Future<void> openHistory(BuildContext context, {int? habitId}) =>
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => HeatMapScreen(habitId: habitId)),
+    );
+
+/// Opens "Talk to the developer". Settings, the Pro screen and the wall
+/// screen use it.
+void openTalkToDeveloper(BuildContext context) {
+  Navigator.of(context)
+      .push<void>(MaterialPageRoute(builder: (_) => const TalkScreen()));
+}
+
+/// Opens the Pro screen, with [highlight] in bold when a locked feature
+/// opened it. Needs a ProScope above the navigator.
+Future<void> openPro(BuildContext context, {Feature? highlight}) =>
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => ProScreen(highlight: highlight)),
+    );
+
+/// Headline over the Day 1 message the goal-hopping nudge plays.
+const nudgeReplayHeadline = 'Day 1 you said this.';
+
+/// Settings → "Add a habit". Without Pro it opens the Pro screen. With Pro,
+/// a habit still below day 14 gets the goal-hopping nudge first; then the
+/// setup flow runs as a route and pops back with the new habit selected.
+/// [onShowHome] runs after a habit was added or the user chose to keep going.
+Future<void> openAddHabit(
+  BuildContext context, {
+  ClipFiles? files,
+  Future<void> Function()? onRecordFirstClip,
+  VoidCallback? onShowHome,
+}) async {
+  final c = StickScope.of(context);
+  if (!canUse(Feature.multipleHabits, c.entitlement)) {
+    return openPro(context, highlight: Feature.multipleHabits);
+  }
+  final nav = Navigator.of(context);
+  final nudge = nudgeHabit(c.habits, c.homes);
+  if (nudge != null) {
+    final dayOne = c
+        .snapshotOf(nudge.id)
+        ?.clips
+        .where((clip) => clip.dayNumber == 1)
+        .firstOrNull;
+    final addAnyway = await nav.push<bool>(
+      MaterialPageRoute(
+        builder: (ctx) => NudgeScreen(
+          habit: nudge,
+          dayNumber: c.homes[nudge.id]!.dayNumber,
+          dayOneClip: dayOne,
+          onPlayClip: files == null
+              ? null
+              : (clip) => openReplay(
+                  ctx,
+                  files: files,
+                  source: ReplaySource.list,
+                  clips: [clip],
+                  headline: nudgeReplayHeadline,
+                ),
+          onKeepGoing: () => Navigator.of(ctx).pop(false),
+          onAddAnyway: () => Navigator.of(ctx).pop(true),
+        ),
+      ),
+    );
+    if (addAnyway == null) return; // Back: stay where they were.
+    if (!addAnyway) {
+      await c.selectHabit(nudge.id);
+      onShowHome?.call();
+      return;
+    }
+  }
+  await nav.push<void>(
+    MaterialPageRoute(
+      builder: (ctx) => SetupFlow(
+        copyFrom: firstHabit(c.habits),
+        onRecordFirstClip: onRecordFirstClip,
+        onFinished: () {
+          Navigator.of(ctx).pop();
+          onShowHome?.call();
+        },
       ),
     ),
   );
@@ -53,15 +149,34 @@ Future<void> openReplay(
 /// Lets a notification tap open screens without a BuildContext.
 final navigatorKey = GlobalKey<NavigatorState>();
 
-/// Opens the replay from a tapped "paused" reminder. Does nothing if there is
-/// no navigator yet or no clips.
+/// Bumped by a home-screen widget tap that asks for Home (the card design);
+/// the root then switches to the Home tab.
+final homeRequests = ValueNotifier<int>(0);
+
+/// Opens the replay from a tapped "paused" reminder. [habitId] (from a
+/// `replay:<id>` payload) selects that habit first, if it exists and is not
+/// archived, so its own messages play. Does nothing if there is no navigator
+/// yet or no clips.
 Future<void> openReplayFromNotification(
   ClipFiles files, {
+  int? habitId,
   ClipPlayerFactory playerFactory = videoPlayerClipPlayer,
 }) async {
   final ctx = navigatorKey.currentContext;
   if (ctx == null || !ctx.mounted) return;
-  await openReplay(ctx, files: files, playerFactory: playerFactory);
+  final c = StickScope.of(ctx);
+  if (habitId != null &&
+      c.homes.containsKey(habitId) &&
+      c.selectedHabitId != habitId) {
+    await c.selectHabit(habitId);
+  }
+  if (!ctx.mounted) return;
+  await openReplay(
+    ctx,
+    files: files,
+    source: ReplaySource.notification,
+    playerFactory: playerFactory,
+  );
 }
 
 class StickApp extends StatelessWidget {
@@ -141,7 +256,16 @@ class _RootState extends State<_Root> {
   final _tab = ValueNotifier<int>(0);
 
   @override
+  void initState() {
+    super.initState();
+    homeRequests.addListener(_showHome);
+  }
+
+  void _showHome() => _tab.value = 0;
+
+  @override
   void dispose() {
+    homeRequests.removeListener(_showHome);
     _tab.dispose();
     super.dispose();
   }
@@ -240,36 +364,56 @@ class _RootState extends State<_Root> {
       );
     }
     final files = widget.files;
-    void replay() {
-      if (files != null) openReplay(context, files: files);
+    // A read-only habit takes no new messages.
+    final selected = c.selectedHabitId;
+    final canAdd = _canRecord && (selected == null || !c.isReadOnly(selected));
+    void replay(ReplaySource source) {
+      if (files != null) openReplay(context, files: files, source: source);
     }
 
     return HomeShell(
       tab: _tab,
       home: HomeScreen(
         onOpenProgress: () => _tab.value = 1,
+        onOpenHistory: () =>
+            _once('history', () => openHistory(context, habitId: selected)),
         onOpenTimer: _openTimer,
-        onAddMessage: _canRecord ? _openRecord : null,
-        onPlayReplay: files == null ? null : replay,
+        onAddMessage: canAdd ? _openRecord : null,
+        onPlayReplay: files == null ? null : () => replay(ReplaySource.home),
       ),
       progress: ProgressScreen(
-        onOpenReplay: files == null ? null : replay,
+        onOpenReplay: files == null ? null : () => replay(ReplaySource.home),
+        onOpenHistory: () => _once('history', () => openHistory(context)),
         onBack: () => _tab.value = 0,
       ),
       messages: ClipListScreen(
         onPlay: (clip) {
-          if (files != null) openReplay(context, files: files, clips: [clip]);
+          if (files != null) {
+            openReplay(
+              context,
+              files: files,
+              source: ReplaySource.list,
+              clips: [clip],
+            );
+          }
         },
-        onPlayAll: files == null ? null : replay,
-        onAddMessage: _canRecord ? _openRecord : null,
+        onPlayAll: files == null ? null : () => replay(ReplaySource.list),
+        onAddMessage: canAdd ? _openRecord : null,
       ),
       settings: SettingsScreen(
         readManufacturer: widget.manufacturer,
         openSystemSettings: widget.openSystemSettings,
         onPlayReplay: files == null
             ? null
-            : (headline) =>
-                  openReplay(context, files: files, headline: headline),
+            : (headline) => openReplay(
+                context,
+                files: files,
+                source: ReplaySource.home,
+                headline: headline,
+              ),
+        files: files,
+        onRecordFirstClip: _canRecord ? _openRecord : null,
+        onShowHome: () => _tab.value = 0,
       ),
     );
   }

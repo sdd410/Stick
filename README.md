@@ -14,17 +14,27 @@ App #001 of [@th3_on3guy](https://www.instagram.com/th3_on3guy/), a series that 
 - **Messages to future you:** short voice or video clips (up to 15 s) that replay story-style on hard days and once a week.
 - **No guilt:** a missed day pauses the count instead of wiping it, and "Pick it back up" continues where you were. "Fresh start" begins a new attempt and keeps the old ones on record.
 - **Progress:** days you showed up, every attempt side by side, and tiny days (they count).
+- **Past your wall:** a celebration the day after your own quit day, once per attempt.
+- **Day 14 card:** a share card made on your phone, shared only when you choose to.
 - **Reminders that survive:** daily local reminders that are planned weeks ahead and rescheduled after a reboot. A battery-saver tip appears on Xiaomi, Samsung, Oppo, Vivo and Realme.
+
+## Stick Pro
+
+The free core stays free. Pro adds:
+- more than one habit;
+- five home-screen widgets (Compact, Big number, Week, Milestone, Card) that grow with their size;
+- a history heat map (showed-up days lime, missed days dark grey).
+
+Sold through Google Play: monthly, yearly (7 days free) or one-time. Closed-test builds unlock everything with `--dart-define=ALL_PRO=true`.
 
 ## Privacy
 
-Everything stays on the phone. There's no account, no backend, no analytics, and no internet permission at all; the PR checks fail any build that adds one. Microphone and camera are used only to record your own clips.
+Everything stays on the phone. There's no account, no backend, no analytics, and no internet permission at all; the PR checks fail any build that adds one. Google Play handles purchases and keeps the purchase records. Stick stores only whether you have Pro, which plan and when it last checked. Microphone and camera are used only to record your own clips.
 
 ## Status
 
-- The MVP is built and merged to `main`.
-- Next: device testing, the app icon, and a Google Play closed test (12+ testers for 14 days).
-- Free core plus a one-time Pro unlock, added after testing. No Pro feature exists yet; see `stick-mvp.md` for the Pro list.
+- Version 1.1 was in a Google Play closed test.
+- Version 1.2.0 (Stick Pro) is built and goes to the internal track for billing tests, then closed testing, then the public launch. The free core stays free.
 
 ## Run it
 
@@ -50,12 +60,12 @@ dart format lib test                           # formatting
 dart run build_runner build --delete-conflicting-outputs   # after changing database tables
 ```
 
-Pull requests into `main` run three checks (`.github/workflows/pr-checks.yml`):
+Pull requests into `develop` and `master` run three checks (`.github/workflows/pr-checks.yml`):
 - **Sanity:** no keys committed, lockfile respected, formatting, generated code up to date.
 - **Code check:** analyze and tests.
 - **Build check:** release APK, a forbidden-permission scan, and target/min SDK.
 
-**Release signing** reads `android/key.properties` (git-ignored). Without it, release builds fall back to the debug key, which Play rejects. See `stick-next-steps.md` to create the upload key. Never commit the key or its passwords.
+**Release signing** reads `android/key.properties` (git-ignored). Without it, release builds fall back to the debug key, which Play rejects. See `docs/RELEASING.md` for releases and signing. Never commit the key or its passwords.
 
 ## Project layout
 
@@ -69,16 +79,14 @@ lib/
   ui/           setup, home, record, replay, progress, celebration, settings
 test/           unit, widget and end-to-end tests
 drift_schemas/  database schema history for migrations
-docs/superpowers/  design docs and plans for changes after the MVP
+docs/           releasing guide, Play release notes and the Play Console checklist
 ```
 
 ## Docs
 
 | File | What's in it |
 |---|---|
-| `stick-mvp.md` | The spec: features, decisions, free vs Pro |
-| `Stick Roadmap to Launch.md` | The road to the Play Store |
-| `stick-build-plan.md` | The original build plan |
-| `stick-next-steps.md` | What's left before launch |
 | `TESTING.md` | Device test checklist |
-| `CLAUDE.md` | Working notes for Claude Code |
+| `docs/RELEASING.md` | Branches, the Release to Play workflow and signing secrets |
+| `docs/play-console-1.2.md` | Play Console steps for the 1.2.0 release |
+| `docs/release-notes/` | What's new text for each Play release |
