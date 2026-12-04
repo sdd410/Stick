@@ -1,0 +1,2 @@
+New in 1.2.6:
+• Fixed: emails from Stick (feature ideas, data deletion requests) now show spaces correctly.
