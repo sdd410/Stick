@@ -105,7 +105,7 @@ from it):
 
 | Check | Result |
 |---|---|
-| No `INTERNET` permission (only `ACCESS_NETWORK_STATE` and `com.android.vending.BILLING` are expected network-related entries) | |
+| Network-related entries are exactly `INTERNET` (PostHog analytics), `ACCESS_NETWORK_STATE` and `com.android.vending.BILLING`, nothing more | |
 | No `SCHEDULE_EXACT_ALARM` or `USE_EXACT_ALARM` | |
 | No `READ_EXTERNAL_STORAGE` or `WRITE_EXTERNAL_STORAGE` | |
 | Release is signed with the upload key (not the debug key) | |
