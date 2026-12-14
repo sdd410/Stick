@@ -29,7 +29,7 @@ Sold through Google Play: monthly, yearly (7 days free) or one-time. Closed-test
 
 ## Privacy
 
-Everything stays on the phone. There's no account, no backend, no analytics, and no internet permission at all; the PR checks fail any build that adds one. Google Play handles purchases and keeps the purchase records. Stick stores only whether you have Pro, which plan and when it last checked. Microphone and camera are used only to record your own clips.
+Habits, check-ins and clips stay on the phone. There's no account and no backend of our own. Stick sends anonymous usage events to PostHog (EU) through the `INTERNET` permission. It never sends habit names, notes or clips, and the "Share anonymous usage" switch in Settings turns it off (see `docs/analytics.md`). Google Play handles purchases and keeps the purchase records. Stick stores only whether you have Pro, which plan and when it last checked. Microphone and camera are used only to record your own clips.
 
 ## Status
 

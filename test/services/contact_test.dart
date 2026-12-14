@@ -15,6 +15,9 @@ void main() {
       u.queryParameters['body'],
       'Dark mode & widgets\n\nStick 1.2.0 · Android 16',
     );
+    expect(u.toString(), isNot(contains('+')));
+    expect(u.toString(), contains('%20'));
+    expect(u.toString(), contains('%26'));
   });
 
   test('deletionMailto', () {
@@ -28,6 +31,8 @@ void main() {
       'abc-123\n\n'
       'Stick 1.2.4',
     );
+    expect(u.toString(), isNot(contains('+')));
+    expect(u.toString(), contains('%20'));
   });
 
   test('constants', () {
