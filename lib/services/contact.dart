@@ -15,32 +15,29 @@ Future<bool> openExternalLink(Uri uri) async {
   }
 }
 
+Uri _mailto(String subject, String body) => Uri.parse(
+  'mailto:$feedbackEmail'
+  '?subject=${Uri.encodeComponent(subject)}'
+  '&body=${Uri.encodeComponent(body)}',
+);
+
 /// A mailto link for a feature idea. The body ends with the app and Android
 /// versions so the developer knows what the sender runs.
 Uri feedbackMailto({
   required String text,
   required String appVersion,
   required String androidVersion,
-}) => Uri(
-  scheme: 'mailto',
-  path: feedbackEmail,
-  queryParameters: {
-    'subject': 'Stick idea',
-    'body': '$text\n\nStick $appVersion · Android $androidVersion',
-  },
+}) => _mailto(
+  'Stick idea',
+  '$text\n\nStick $appVersion · Android $androidVersion',
 );
 
 /// A mailto link asking the developer to delete the usage data for
 /// [anonymousId].
 Uri deletionMailto({required String anonymousId, required String appVersion}) =>
-    Uri(
-      scheme: 'mailto',
-      path: feedbackEmail,
-      queryParameters: {
-        'subject': 'Stick: delete my usage data',
-        'body':
-            'Please delete the usage data for this anonymous ID:\n'
-            '$anonymousId\n\n'
-            'Stick $appVersion',
-      },
+    _mailto(
+      'Stick: delete my usage data',
+      'Please delete the usage data for this anonymous ID:\n'
+          '$anonymousId\n\n'
+          'Stick $appVersion',
     );
